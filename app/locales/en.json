@@ -1,4 +1,8 @@
 {
+  "icloud.photo_libs_invalid_response": "Invalid response while retrieving photo libraries ({scope}).",
+  "tpl.account.retry_libraries": "Try again",
+  "js.account.photo_libraries_unavailable": "Photo libraries could not be retrieved. Please try again.",
+  "api.accounts.photo_libraries_unavailable": "Photo libraries could not be retrieved. Please try again.",
   "api.accounts.deleted": "Account deleted.",
   "api.accounts.exists": "Account already exists.",
   "api.accounts.no_password": "No password stored.",

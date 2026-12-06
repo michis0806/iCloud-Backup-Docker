@@ -1,4 +1,8 @@
 {
+  "icloud.photo_libs_invalid_response": "Réponse non valide lors de la récupération des photothèques ({scope}).",
+  "tpl.account.retry_libraries": "Réessayer",
+  "js.account.photo_libraries_unavailable": "Impossible de récupérer les photothèques. Veuillez réessayer.",
+  "api.accounts.photo_libraries_unavailable": "Impossible de récupérer les photothèques. Veuillez réessayer.",
   "api.accounts.deleted": "Compte supprimé.",
   "api.accounts.exists": "Ce compte existe déjà.",
   "api.accounts.no_password": "Aucun mot de passe enregistré.",

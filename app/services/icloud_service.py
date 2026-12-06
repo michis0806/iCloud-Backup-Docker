@@ -9,7 +9,9 @@ from pyicloud.exceptions import (
     PyiCloudAccountLockedException,
     PyiCloudConnectionException,
     PyiCloudFailedLoginException,
+    PyiCloudServiceUnavailable,
 )
+from pyicloud.services.photos_cloudkit.client import PhotosCloudKitClient
 
 from app import config_store
 from app.config import settings
@@ -517,54 +519,53 @@ def get_drive_folders(apple_id: str) -> list[dict]:
 
 
 def get_photo_libraries(apple_id: str) -> list[dict]:
-    """Return available photo libraries for the given account.
-
-    Returns a list of dicts::
-
-        [
-            {"id": "PrimarySync", "type": "primary", "name": "Eigene Mediathek"},
-            {"id": "SharedSync-XXXX-...", "type": "shared", "name": "Geteilte Mediathek"},
-        ]
-    """
+    """List Photos CloudKit zones independently of their asset index state."""
     api = get_session(apple_id)
     if api is None:
-        return []
+        raise PyiCloudServiceUnavailable(t("icloud.no_session"))
 
-    result = []
-    try:
-        libraries = api.photos.libraries
-        for zone_name in libraries:
-            if zone_name == "root":
-                # "root" is a pyicloud alias for PrimarySync – skip, always present
+    # api.photos performs an index query during construction. Prepare the same
+    # authenticated CloudKit access and only request the zone listings here.
+    api._request_pcs_for_service("photos")
+    service_root = api.get_webservice_url("ckdatabasews")
+    params = {
+        **api.params,
+        "dsid": api.data["dsInfo"]["dsid"],
+        "remapEnums": True,
+        "getCurrentSyncToken": True,
+    }
+    endpoint = f"{service_root}/database/1/com.apple.photos.cloud/production"
+    has_primary = False
+    shared_ids = set()
+    for scope in ("private", "shared"):
+        client = PhotosCloudKitClient(
+            base_url=f"{endpoint}/{scope}", session=api.session, base_params=params,
+        )
+        response = client.zones_list()
+        # pyicloud defaults an omitted zones field to an empty list, including
+        # when CloudKit responds with a top-level error inside HTTP 200.
+        if (
+            "zones" not in response.model_fields_set
+            or "serverErrorCode" in (response.model_extra or {})
+        ):
+            raise PyiCloudServiceUnavailable(t("icloud.photo_libs_invalid_response", scope=scope))
+        for zone in response.zones:
+            if zone.deleted:
                 continue
-            if zone_name == "shared":
-                # "shared" is the SharedPhotoStreamLibrary (shared albums, not the
-                # iCloud Shared Library) – skip, handled separately
-                continue
-            if zone_name == "PrimarySync":
-                result.append({
-                    "id": "PrimarySync",
-                    "type": "primary",
-                    "name": t("icloud.library_own"),
-                })
+            zone_name = zone.zoneID.zoneName
+            if zone_name == "PrimarySync" and scope == "private":
+                has_primary = True
             elif zone_name.startswith("SharedSync-"):
-                result.append({
-                    "id": zone_name,
-                    "type": "shared",
-                    "name": t("icloud.library_shared"),
-                })
-    except Exception as exc:
-        log.error(t("icloud.photo_libs_error"), apple_id, exc)
+                shared_ids.add(zone_name)
 
-    # If we couldn't enumerate, at least return the primary library
-    if not result:
-        result.append({
-            "id": "PrimarySync",
-            "type": "primary",
-            "name": t("icloud.library_own"),
-        })
-
-    return result
+    libraries = []
+    if has_primary:
+        libraries.append({"id": "PrimarySync", "type": "primary", "name": t("icloud.library_own")})
+    libraries.extend(
+        {"id": zone_name, "type": "shared", "name": t("icloud.library_shared")}
+        for zone_name in sorted(shared_ids)
+    )
+    return libraries
 
 
 def check_connection(apple_id: str) -> dict:

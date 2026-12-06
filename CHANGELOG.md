@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.4] - 2026-12-06
+
+### Fixed
+- Geteilte iCloud-Fotomediatheken werden über die CloudKit-Zonenliste erkannt,
+  auch wenn der Fotoindex noch nicht bereit ist. Gelöschte Zonen und geteilte
+  Alben werden dabei nicht als geteilte Mediathek angeboten.
+- Der Fotosicherungs-Schritt unterstützt die `shared:SharedSync-…`-Schlüssel
+  von pyicloud und behält bestehende Mediathek-IDs in der Konfiguration bei.
+  Eine nicht verfügbare konfigurierte Mediathek zählt als Fehler und wird nicht
+  als leere Fotoliste für den Lösch-/Archivabgleich behandelt.
+- Fehler beim Laden der Mediatheken erscheinen mit einer Wiederholen-Schaltfläche
+  statt der irreführenden Meldung, es gebe keine geteilte Mediathek. Die Abfrage
+  blockiert nicht mehr den Webserver. Indexprüfungen vor Fotosicherungen bleiben
+  unverändert aktiv.
+
 ## [0.15.3] - 2026-11-17
 
 ### Fixed

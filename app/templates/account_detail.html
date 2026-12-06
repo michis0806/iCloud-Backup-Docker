@@ -235,6 +235,15 @@
                                 {{ t('tpl.account.no_shared_library') }}
                             </div>
                         </template>
+                        <template x-if="photoLibrariesError">
+                            <div class="small text-warning mb-3" role="alert">
+                                <span x-text="photoLibrariesError"></span>
+                                <button type="button" class="btn btn-sm btn-outline-secondary ms-2"
+                                        @click="loadPhotoLibraries()" :disabled="photoLibrariesLoading">
+                                    {{ t('tpl.account.retry_libraries') }}
+                                </button>
+                            </div>
+                        </template>
 
                         <!-- Photos Sync Policy -->
                         <div class="mt-3 pt-3 border-top">
@@ -818,6 +827,8 @@ function accountConfig(appleId) {
         driveFoldersLoading: false,
         photoLibraries: [],
         photoLibrariesLoaded: false,
+        photoLibrariesLoading: false,
+        photoLibrariesError: '',
         sharedLibrary: null,
         saving: false,
         backupRunning: false,
@@ -928,9 +939,13 @@ function accountConfig(appleId) {
         },
 
         async loadPhotoLibraries() {
+            if (this.photoLibrariesLoading) return;
+            this.photoLibrariesLoading = true;
+            this.photoLibrariesLoaded = false;
+            this.photoLibrariesError = '';
             try {
                 const res = await fetch(`/api/accounts/${this.encodedId()}/photo-libraries`);
-                if (!res.ok) return;
+                if (!res.ok) throw new Error(t('js.account.photo_libraries_unavailable'));
                 this.photoLibraries = await res.json();
                 this.sharedLibrary = this.photoLibraries.find(l => l.type === 'shared') || null;
                 // If the saved shared_library_id no longer exists, reset
@@ -944,10 +959,13 @@ function accountConfig(appleId) {
                     this.config.photos_include_family = false;
                     this.config.shared_library_id = null;
                 }
+                this.photoLibrariesLoaded = true;
             } catch (e) {
                 console.error(e);
+                this.photoLibrariesError = t('js.account.photo_libraries_unavailable');
+            } finally {
+                this.photoLibrariesLoading = false;
             }
-            this.photoLibrariesLoaded = true;
         },
 
         async loadBackupStatus() {

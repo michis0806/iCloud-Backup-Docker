@@ -1,4 +1,8 @@
 {
+  "icloud.photo_libs_invalid_response": "Risposta non valida durante il recupero delle librerie foto ({scope}).",
+  "tpl.account.retry_libraries": "Riprova",
+  "js.account.photo_libraries_unavailable": "Impossibile recuperare le librerie foto. Riprova.",
+  "api.accounts.photo_libraries_unavailable": "Impossibile recuperare le librerie foto. Riprova.",
   "api.accounts.deleted": "Account eliminato.",
   "api.accounts.exists": "L'account esiste già.",
   "api.accounts.no_password": "Nessuna password salvata.",

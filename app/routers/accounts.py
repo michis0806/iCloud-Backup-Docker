@@ -1,5 +1,6 @@
 """API routes for iCloud account management."""
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, HTTPException
@@ -306,7 +307,13 @@ async def get_photo_libraries(apple_id: str):
     if account["status"] != "authenticated":
         raise HTTPException(status_code=400, detail=t("api.accounts.not_authenticated"))
 
-    libraries = icloud_service.get_photo_libraries(apple_id)
+    try:
+        libraries = await asyncio.to_thread(icloud_service.get_photo_libraries, apple_id)
+    except Exception as exc:
+        log.error(t("icloud.photo_libs_error"), apple_id, exc)
+        raise HTTPException(
+            status_code=503, detail=t("api.accounts.photo_libraries_unavailable"),
+        ) from exc
 
     # For each shared library, check if another account already claims it
     for lib in libraries:

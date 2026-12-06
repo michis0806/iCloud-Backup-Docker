@@ -1,4 +1,8 @@
 {
+  "icloud.photo_libs_invalid_response": "Ungültige Antwort beim Abrufen der Foto-Mediatheken ({scope}).",
+  "tpl.account.retry_libraries": "Erneut versuchen",
+  "js.account.photo_libraries_unavailable": "Foto-Mediatheken konnten nicht abgerufen werden. Bitte erneut versuchen.",
+  "api.accounts.photo_libraries_unavailable": "Foto-Mediatheken konnten nicht abgerufen werden. Bitte erneut versuchen.",
   "api.accounts.deleted": "Account gelöscht.",
   "api.accounts.exists": "Account existiert bereits.",
   "api.accounts.no_password": "Kein Passwort gespeichert.",

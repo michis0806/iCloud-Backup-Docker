@@ -92,6 +92,15 @@ uses `app.i18n` for its messages). Port fixes to the Apple flow itself
 
 ### Photo Download
 
+Mediathek discovery uses `PhotosCloudKitClient.zones_list()` for private and
+shared scopes after the Photos PCS handshake. Do not initialize `api.photos`
+just to list libraries: pyicloud 2026.10.1 eagerly checks the asset index there.
+Config/API IDs remain bare `SharedSync-…` zone names; actual backup lookup must
+also accept pyicloud's `shared:SharedSync-…` dictionary keys. Discovery errors
+must not be shown as an empty successful list. Keep the index checks for actual
+downloads, and never replace an unavailable shared library with an empty album
+that could trigger deletion/archive reconciliation.
+
 `_download_photo()` bypasses `photo.download()` (which loads everything into RAM) and instead **streams** the file directly to disk:
 
 1. Fetch the download URL from `photo.versions["original"]["url"]`

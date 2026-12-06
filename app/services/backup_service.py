@@ -1419,17 +1419,21 @@ def run_photos_backup(
         log.info(t("backup.photos_shared_backup_start"), shared_library_id, apple_id)
         try:
             libraries = photos.libraries
-            shared_lib = libraries.get(shared_library_id)
+            shared_lib = libraries.get(f"shared:{shared_library_id}")
+            if shared_lib is None:
+                # Older pyicloud versions keyed libraries by the bare zone ID.
+                shared_lib = libraries.get(shared_library_id)
             if shared_lib is None:
                 log.warning(
                     t("backup.photos_shared_not_found"),
                     shared_library_id, apple_id,
                 )
+                stats["errors"] += 1
             else:
                 shared_dir = dest_path / "Geteilte Mediathek"
                 archive_shared = archive_root / "photos" / "Geteilte Mediathek"
                 _backup_photo_library(
-                    api, shared_lib.all if hasattr(shared_lib, "all") else [],
+                    api, shared_lib.all,
                     shared_dir, "Geteilte Mediathek",
                     excludes, stats, dry_run, config_id, sync_policy, archive_shared,
                     destination=destination,
@@ -1439,6 +1443,9 @@ def run_photos_backup(
         except Exception as exc:
             log.error(t("backup.photos_shared_error"), apple_id, exc)
             stats["errors"] += 1
+    elif include_family:
+        log.warning(t("backup.photos_shared_not_found"), shared_library_id, apple_id)
+        stats["errors"] += 1
 
     stats["processed"] = processed
     return stats

@@ -1,4 +1,8 @@
 {
+  "icloud.photo_libs_invalid_response": "Respuesta no válida al obtener las fototecas ({scope}).",
+  "tpl.account.retry_libraries": "Reintentar",
+  "js.account.photo_libraries_unavailable": "No se pudieron obtener las fototecas. Inténtalo de nuevo.",
+  "api.accounts.photo_libraries_unavailable": "No se pudieron obtener las fototecas. Inténtalo de nuevo.",
   "api.accounts.deleted": "Cuenta eliminada.",
   "api.accounts.exists": "La cuenta ya existe.",
   "api.accounts.no_password": "No hay ninguna contraseña guardada.",
