@@ -280,11 +280,21 @@ sudo docker compose up -d
 - **Special characters in folder names:** Folders with `#`, `%`, `?`, `&` or `+` in their name may cause download errors. The backup service includes fallback strategies, but renaming the folder is the safest fix.
 - **Memory limit:** The container is configured with `mem_limit: 512m` by default. For very large photo libraries you may need to increase this.
 
+## Dependency updates
+
+GitHub Actions checks PyPI for a newer pyicloud version daily at 06:00 UTC.
+For a new candidate without an open update PR, it builds a Docker test image,
+runs the tests inside it and opens a PR with the results. Build or test failures
+also mark the workflow as failed. The exact pyicloud pin is reviewed before
+release because the authentication adapter uses internal library interfaces.
+Stable Docker images are published on version tags or a manual release-workflow
+dispatch; the dependency check does not update running containers.
+
 ## Tech Stack
 
 - **Backend:** Python / FastAPI
 - **Frontend:** Bootstrap 5 / Alpine.js
-- **iCloud API:** [pyicloud](https://github.com/picklepete/pyicloud)
+- **iCloud API:** [pyicloud](https://github.com/timlaing/pyicloud)
 - **Calendar:** [icalendar](https://github.com/collective/icalendar) (ICS generation)
 - **Configuration:** YAML (`/config/config.yaml`)
 - **Scheduler:** APScheduler

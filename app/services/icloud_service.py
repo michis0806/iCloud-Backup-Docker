@@ -11,7 +11,7 @@ from pyicloud.exceptions import (
     PyiCloudFailedLoginException,
     PyiCloudServiceUnavailable,
 )
-from pyicloud.services.photos_cloudkit.client import PhotosCloudKitClient
+from pyicloud.services.photos.client import PhotosCloudKitClient
 
 from app import config_store
 from app.config import settings

@@ -338,7 +338,7 @@ def test_expired_challenge_does_not_consume_code(api):
     api.session.post.assert_not_called()
 
 
-# ---- pyicloud 2026.10.0 interface guards ----------------------------------
+# ---- pyicloud interface guards --------------------------------------------
 
 def test_private_pyicloud_interface_used_by_adapter_still_exists(tmp_path):
     """Fail loudly on a pyicloud bump that renames a hook the adapter relies on."""
@@ -347,7 +347,7 @@ def test_private_pyicloud_interface_used_by_adapter_still_exists(tmp_path):
     from pyicloud.hsa2_bridge import TrustedDeviceBridgeBootstrapper, TrustedDeviceBridgeState
 
     for name in (
-        "_get_mfa_auth_options", "_augment_webauthn_options",
+        "_get_mfa_auth_options", "_augment_auth_options_from_json",
         "_clear_trusted_device_bridge_state", "_get_auth_headers",
         "_set_two_factor_delivery_state", "_supports_trusted_device_bridge",
         "_current_hsa2_boot_context", "_validate_token", "_update_state",
@@ -378,8 +378,6 @@ def test_private_pyicloud_interface_used_by_adapter_still_exists(tmp_path):
 
 
 def test_mfa_options_use_a_single_html_request_without_json_probe(api):
-    # pyicloud 2026.10.0 would add a second GET with Accept: application/json
-    # for accounts without security keys. The adapter keeps the 2.7.0 shape.
     api._auth_data = {}
     api.session.get.return_value.json.return_value = {"trustedPhoneNumbers": [{"id": 1}]}
     assert [p["id"] for p in api.trusted_phones()] == [1]
@@ -389,15 +387,14 @@ def test_mfa_options_use_a_single_html_request_without_json_probe(api):
     api.session.post.assert_not_called()
 
 
-def test_upstream_mfa_options_would_probe_json_twice(api):
+def test_upstream_mfa_options_probe_json_for_missing_phone_metadata(api):
     # Guard: if pyicloud drops the JSON probe, the override above is obsolete.
     api.session.get.return_value.json.return_value = {"trustedPhoneNumbers": [{"id": 1}]}
-    PyiCloudService._get_mfa_auth_options(api)
-    api.session.get.assert_called_once()  # our override is in effect
-    api.session.get.reset_mock()
-    PyiCloudService._augment_webauthn_options(api, {})
+    options = {}
+    PyiCloudService._augment_auth_options_from_json(api, options)
     api.session.get.assert_called_once()
     assert api.session.get.call_args.kwargs["headers"]["Accept"] == "application/json"
+    assert options["trustedPhoneNumbers"] == [{"id": 1}]
 
 
 def test_real_srp_login_with_real_mfa_options_sends_no_challenge(api, monkeypatch):
@@ -433,6 +430,45 @@ def _real_session(api, tmp_path):
     from pyicloud.session import PyiCloudSession
 
     api._session = PyiCloudSession(api, "offline-test", str(tmp_path))
+
+
+def test_html_bootstrap_with_challenge_status_preserves_phone_options(api, monkeypatch, tmp_path):
+    from requests import Response, Session
+
+    api._auth_data = {}
+    _real_session(api, tmp_path)
+    response = Response()
+    response.status_code = 409
+    response.headers["Content-Type"] = "text/html; charset=utf-8"
+    response._content = b"""<script class="boot_args" type="application/json">
+        {"direct":{"twoSV":{"bridgeInitiateData":{
+            "phoneNumberVerification":{"trustedPhoneNumbers":[{"id":7},{"id":9}]}
+        }}}}
+    </script>"""
+    transport = Mock(return_value=response)
+    monkeypatch.setattr(Session, "request", transport)
+
+    assert [phone["id"] for phone in api.trusted_phones()] == [7, 9]
+    transport.assert_called_once()
+    assert transport.call_args.kwargs["url"] == api._auth_endpoint
+    assert transport.call_args.kwargs["headers"]["Accept"] == "text/html"
+    assert api.challenge_method is None
+
+
+def test_sms_repair_token_alone_does_not_accept_code(api, monkeypatch, tmp_path):
+    from requests import Session
+
+    api.request_challenge("sms", "7")
+    _real_session(api, tmp_path)
+    response = hsa2_response({}, status=412)
+    response.headers["X-Apple-Repair-Session-Token"] = "offline-repair-token"
+    monkeypatch.setattr(Session, "request", Mock(return_value=response))
+
+    with pytest.raises(PyiCloudAPIResponseException) as error:
+        api.validate_selected_code("123456")
+    assert error.value.code == 412
+    assert not api.code_verified
+    api.trust_session.assert_not_called()
 
 
 @pytest.mark.parametrize("status", [403, 409])

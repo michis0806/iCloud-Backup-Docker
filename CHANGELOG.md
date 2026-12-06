@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.5] - 2026-12-06
+
+### Changed
+- pyicloud auf **2026.11.2** aktualisiert. Der Anmeldeadapter verwendet den
+  umbenannten Authentifizierungs-Hook; die explizite Auswahl von Push oder SMS
+  und die strikte Prüfung bestätigter Codes bleiben erhalten. Die
+  Mediathekserkennung nutzt den neuen Importpfad des Photos-Clients.
+- Die tägliche Prüfung neuer pyicloud-Versionen vergleicht direkt mit dem
+  Versions-Pin, erstellt einen Docker-Testbuild und führt die Tests darin aus.
+  Build- und Testergebnisse stehen im Update-PR; fehlgeschlagene Prüfungen
+  markieren auch den Workflow als fehlgeschlagen. Der bisherige Versionscache
+  entfällt. Stabile Releases und Container-Updates bleiben separate Schritte.
+- Zusätzliche Regressionstests sichern die verzögerte Fotoindex-Prüfung der neuen
+  pyicloud-Version ab: Eine noch nicht bereite Mediathek wird erneut versucht
+  und löst keinen lokalen Lösch-/Archivabgleich aus.
+
 ## [0.15.4] - 2026-12-06
 
 ### Fixed

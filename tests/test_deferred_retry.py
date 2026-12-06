@@ -299,3 +299,35 @@ def test_photos_service_connection_error_is_unavailable():
     info = {}
     assert bs._get_photos_service(Api(), "a@b.c", info) is None
     assert info["cause"] == "Request failed to iCloud"
+
+
+def test_lazy_photos_indexing_failure_retries_without_reconciliation(monkeypatch):
+    """2026.11.2 defers the index check until photos.all is accessed."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from pyicloud.exceptions import PyiCloudServiceNotActivatedException
+    from pyicloud.services.photos import service as upstream
+
+    photos = upstream.PhotosService(
+        service_root='https://photos.example.test', session=Mock(), params={},
+        upload_url=None, shared_streams_url=None,
+    )
+    library = Mock(side_effect=PyiCloudServiceNotActivatedException(
+        'iCloud Photo Library not finished indexing. Please try again in a few minutes.'
+    ))
+    monkeypatch.setattr(upstream, 'PhotoLibrary', library)
+    monkeypatch.setattr(bs.icloud_service, 'get_session', lambda _: SimpleNamespace(photos=photos))
+    existing = bs.settings.backup_path / 'dest/photos/Mediathek/existing.jpg'
+    existing.parent.mkdir(parents=True)
+    existing.write_bytes(b'photo')
+    backup = Mock(side_effect=AssertionError('Incomplete index must not reach reconciliation'))
+    monkeypatch.setattr(bs, '_backup_photo_library', backup)
+
+    result = bs.run_backup('a@b.c', backup_photos=True, destination='dest',
+                           photos_sync_policy='delete')
+
+    assert result['success'] is False
+    assert result['photos_stats']['unavailable'] is True
+    assert library.call_count == 2
+    backup.assert_not_called()
+    assert existing.read_bytes() == b'photo'

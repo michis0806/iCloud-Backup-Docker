@@ -51,7 +51,7 @@ tests/
 pyicloud distinguishes two auth modes:
 
 - **2FA (HSA2):** Modern Apple accounts use `services/apple_auth.py` and the
-  pinned pyicloud 2026.10.0 (calendar versioning). Login uses `pause_2fa=True`;
+  pinned pyicloud 2026.11.2 (calendar versioning). Login uses `pause_2fa=True`;
   automatic library delivery is disabled. `request_challenge("push" | "sms", phone_id)`
   requests only the selected channel, without automatic SMS fallback. Phone
   metadata may also be nested under `phoneNumberVerification`.
@@ -60,9 +60,9 @@ pyicloud distinguishes two auth modes:
   is ambiguous. Do not add another `trust_session()` or start a fresh login
   during code validation.
 - **Internal pyicloud hooks the adapter uses:** `request_2fa_code()` (overridden
-  to return False), `_augment_webauthn_options()` (overridden as a no-op: since
-  2026.10.0 pyicloud would send a second, JSON GET to the auth endpoint for every
-  account without security keys), `_get_mfa_auth_options()`, `_auth_data`,
+  to return False), `_augment_auth_options_from_json()` (overridden as a no-op
+  to retain the HTML bootstrap's phone choices and bridge context; formerly
+  `_augment_webauthn_options`), `_get_mfa_auth_options()`, `_auth_data`,
   `_auth_endpoint`, `_get_auth_headers()`, `_supports_trusted_device_bridge()`,
   `_trusted_device_bridge.start/validate_code`, `_trusted_device_bridge_state`
   (`uses_legacy_trusted_device_verifier`), `_current_hsa2_boot_context()`,
@@ -92,9 +92,10 @@ uses `app.i18n` for its messages). Port fixes to the Apple flow itself
 
 ### Photo Download
 
-Mediathek discovery uses `PhotosCloudKitClient.zones_list()` for private and
+Mediathek discovery uses `pyicloud.services.photos.client.PhotosCloudKitClient.zones_list()` for private and
 shared scopes after the Photos PCS handshake. Do not initialize `api.photos`
-just to list libraries: pyicloud 2026.10.1 eagerly checks the asset index there.
+just to list libraries: pyicloud 2026.10.1 eagerly checked the asset index there;
+2026.11.2 defers that check until `photos.all`/the root library is accessed.
 Config/API IDs remain bare `SharedSync-…` zone names; actual backup lookup must
 also accept pyicloud's `shared:SharedSync-…` dictionary keys. Discovery errors
 must not be shown as an empty successful list. Keep the index checks for actual
@@ -219,6 +220,13 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
 
 ## Changelog & Release Process
 
+- `dependency-update.yml` checks PyPI daily at 06:00 UTC against the exact
+  requirements pin. For a new candidate it builds a test image, runs the tests
+  inside that image and creates a review PR with both results. Failed validation
+  also fails the Action. An open version-specific PR is not duplicated; there
+  is no cache of supposedly deployed versions. This workflow does not merge,
+  publish a stable release or update running containers. `docker-publish.yml`
+  publishes on version tags or a manual dispatch.
 - **CHANGELOG.md** follows the [Keep a Changelog](https://keepachangelog.com/) format.
 - New features and fixes go under `## [Unreleased]` until a version tag is created.
 - When tagging a release (`git tag v1.0.0`), rename `[Unreleased]` to `[1.0.0] - YYYY-MM-DD` and add a new empty `[Unreleased]` section above.
