@@ -4,6 +4,14 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Create the GitHub release after the tagged images are published
+        type: boolean
+        default: false
+
+concurrency:
+  group: docker-publish
 
 env:
   IMAGE_NAME: michis0806/icloud-backup-docker
@@ -13,11 +21,36 @@ jobs:
     runs-on: ubuntu-latest
 
     permissions:
-      contents: read
+      contents: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+
+      - name: Test release preparation
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+
+      - name: Require a stable version tag
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" != tag || ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Select a stable version tag to publish Docker images"
+            exit 1
+          fi
+
+      - name: Read changelog for the tagged release
+        if: github.event_name == 'push' || inputs.publish_release
+        id: release
+        shell: bash
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          awk -v heading="## [$VERSION] - " '
+            /^## \[/ && capture {exit}
+            index($0, heading) == 1 {capture=1; next}
+            capture {print}
+            END {if (!capture) exit 1}
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -62,9 +95,11 @@ jobs:
       - name: Unit and worker watchdog tests
         run: |
           docker run --rm \
-            -v "${{ github.workspace }}/tests:/app/tests:ro" \
+            -v "$GITHUB_WORKSPACE/tests:/app/tests:ro" \
+            -v "$GITHUB_WORKSPACE/pytest.ini:/app/pytest.ini:ro" \
+            -v "$GITHUB_WORKSPACE/requirements-dev.txt:/app/requirements-dev.txt:ro" \
             --entrypoint sh "${IMAGE_NAME}:smoke-test" \
-            -c 'pip install --no-cache-dir pytest pytest-asyncio httpx && python -m pytest -q'
+            -c 'pip install --no-cache-dir -r requirements-dev.txt && python -m pytest -q'
 
       - name: Smoke test
         run: |
@@ -94,6 +129,17 @@ jobs:
           docker logs smoke-test
           exit 1
 
+      - name: Verify the release tag is still the newest stable tag
+        shell: bash
+        run: |
+          LATEST=$(git ls-remote --tags --refs origin 'v*' |
+            awk '$2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/ {sub("^refs/tags/", "", $2); print $2}' |
+            sort -V | tail -n 1)
+          if [ "$LATEST" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The newest stable tag is $LATEST. Refusing to publish an older image as latest."
+            exit 1
+          fi
+
       - name: Build and push Docker image
         uses: docker/build-push-action@v7
         with:
@@ -108,6 +154,23 @@ jobs:
             APP_BUILD_DATE=${{ steps.builddate.outputs.value }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Publish the GitHub release
+        if: steps.release.outcome == 'success'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RELEASE_STATE=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" |
+            jq -r --arg tag "$GITHUB_REF_NAME" '.[] | select(.tag_name == $tag) | .draft or .prerelease')
+          case "$RELEASE_STATE" in
+            false) echo "GitHub release $GITHUB_REF_NAME is already published." ;;
+            true) gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease=false --latest ;;
+            *)
+              gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+                --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
+              ;;
+          esac
 
       - name: Build Docker Hub README with changelog
         run: |

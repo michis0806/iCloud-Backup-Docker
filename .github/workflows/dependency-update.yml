@@ -1,7 +1,7 @@
 name: Check pyicloud Updates
 
-# Validate newer pyicloud versions before proposing a pin update for review.
-# The separate Docker release workflow handles publication.
+# Validate newer pyicloud versions and send compatible upgrades to Docker publishing.
+# Incompatible upgrades are proposed for review.
 on:
   schedule:
     # Daily at 06:00 UTC
@@ -20,6 +20,8 @@ jobs:
         shell: bash
 
     permissions:
+      actions: write
+      checks: read
       contents: write
       pull-requests: write
 
@@ -31,14 +33,44 @@ jobs:
         uses: actions/checkout@v5
         with:
           ref: ${{ env.BASE_BRANCH }}
+          fetch-depth: 0
           persist-credentials: false
 
+      - name: Test release preparation
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+
+      - name: Check the latest stable tag for a pending automatic release
+        id: release-state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(git tag --list 'v*' --sort=-version:refname |
+            awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !found {print; found=1}')
+          if [ -z "$TAG" ]; then
+            echo "::error::No stable release tag was found"
+            exit 1
+          fi
+          echo "latest_tag=$TAG" >> "$GITHUB_OUTPUT"
+
+          case "$(git for-each-ref --format='%(contents:subject)' "refs/tags/$TAG")" in
+            "Automated pyicloud update to "*) ;;
+            *) exit 0 ;;
+          esac
+
+          RELEASE=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" |
+            jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag and ((.draft or .prerelease) | not)) | .html_url')
+          if [ -z "$RELEASE" ]; then
+            echo "pending_tag=$TAG" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Python
+        if: steps.release-state.outputs.pending_tag == ''
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Compare the pinned version with PyPI
+        if: steps.release-state.outputs.pending_tag == ''
         id: candidate
         run: |
           python -m pip install --disable-pip-version-check packaging
@@ -72,24 +104,8 @@ jobs:
                   print(f"version={latest}", file=output)
           PY
 
-      - name: Check for an existing update PR
-        if: steps.candidate.outputs.version != ''
-        id: existing
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.candidate.outputs.version }}
-        run: |
-          PR_URL=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/pulls" \
-            -f state=open -f base="$BASE_BRANCH" \
-            -f head="${GITHUB_REPOSITORY_OWNER}:deps/pyicloud-${VERSION}" \
-            --jq '.[0].html_url // empty')
-          echo "url=$PR_URL" >> "$GITHUB_OUTPUT"
-          if [ -n "$PR_URL" ]; then
-            echo "An update PR already exists: $PR_URL"
-          fi
-
       - name: Update the candidate pin
-        if: steps.candidate.outputs.version != '' && steps.existing.outputs.url == ''
+        if: steps.candidate.outputs.version != ''
         id: pin
         env:
           VERSION: ${{ steps.candidate.outputs.version }}
@@ -119,8 +135,8 @@ jobs:
             --entrypoint sh pyicloud-upgrade-check \
             -c 'pip install --no-cache-dir -r requirements-dev.txt && python -m pytest -q'
 
-      - name: Commit, push and open the update PR
-        if: steps.pin.outcome == 'success'
+      - name: Open a review PR for a failed candidate
+        if: steps.pin.outcome == 'success' && (steps.build.outcome != 'success' || steps.tests.outcome != 'success')
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.candidate.outputs.version }}
@@ -129,13 +145,23 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           BRANCH="deps/pyicloud-${VERSION}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add requirements.txt
-          git commit -m "Bump pyicloud to ${VERSION}"
+          PR_URL=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/pulls" \
+            -f state=open -f base="$BASE_BRANCH" \
+            -f head="${GITHUB_REPOSITORY_OWNER}:$BRANCH" --jq '.[0].html_url // empty')
+          if [ -n "$PR_URL" ]; then
+            echo "The existing update PR is available for review: $PR_URL"
+            exit 0
+          fi
+
           gh auth setup-git --hostname "${GITHUB_SERVER_URL#https://}"
           REMOTE_HEAD=$(git ls-remote --heads origin "refs/heads/$BRANCH" | cut -f 1)
-          git push --force-with-lease="refs/heads/$BRANCH:$REMOTE_HEAD" origin "HEAD:refs/heads/$BRANCH"
+          if [ -z "$REMOTE_HEAD" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add requirements.txt
+            git commit -m "Bump pyicloud to ${VERSION}"
+            git push origin "HEAD:refs/heads/$BRANCH"
+          fi
 
           cat > "$RUNNER_TEMP/pr-body.md" <<BODY
           Automated pyicloud upgrade to ${VERSION}.
@@ -166,3 +192,58 @@ jobs:
         run: |
           echo "::error::The pyicloud candidate failed validation. See the Docker build and unit test steps."
           exit 1
+
+      - name: Commit and tag the compatible update
+        if: steps.build.outcome == 'success' && steps.tests.outcome == 'success'
+        id: promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.candidate.outputs.version }}
+          LATEST_TAG: ${{ steps.release-state.outputs.latest_tag }}
+        run: |
+          BASE_SHA=$(git rev-parse HEAD)
+          gh auth setup-git --hostname "${GITHUB_SERVER_URL#https://}"
+          REMOTE_SHA=$(git ls-remote --heads origin "refs/heads/$BASE_BRANCH" | cut -f 1)
+          if [ "$REMOTE_SHA" != "$BASE_SHA" ]; then
+            echo "::error::The default branch changed while the upgrade was being tested"
+            exit 1
+          fi
+          REMOTE_TAG=$(git ls-remote --tags --refs origin 'v*' |
+            awk '$2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/ {sub("^refs/tags/", "", $2); print $2}' |
+            sort -V | tail -n 1)
+          if [ "$REMOTE_TAG" != "$LATEST_TAG" ]; then
+            echo "::error::The latest stable tag changed while the upgrade was being tested"
+            exit 1
+          fi
+
+          TAG=$(python3 .github/scripts/pyicloud_release.py "$LATEST_TAG" "$VERSION")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add requirements.txt CHANGELOG.md
+          git commit -m "Release ${TAG#v}: upgrade pyicloud to $VERSION"
+          git tag -a "$TAG" -m "Automated pyicloud update to $VERSION"
+          git push --atomic origin "HEAD:refs/heads/$BASE_BRANCH" "refs/tags/$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Run Docker publishing and create the GitHub release
+        if: steps.promote.outputs.tag != '' || steps.release-state.outputs.pending_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.promote.outputs.tag || steps.release-state.outputs.pending_tag }}
+        run: |
+          # A tag pushed with GITHUB_TOKEN does not start the tag-triggered workflow.
+          SHA=$(git rev-parse "refs/tags/$TAG^{commit}")
+          RUN_ID=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/docker-publish.yml/runs" \
+            -f head_sha="$SHA" -f event=workflow_dispatch \
+            --jq '[.workflow_runs[] | select(.status != "completed")] | first | .id // empty')
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID=$(gh api --method POST -H 'X-GitHub-Api-Version: 2026-03-10' \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/docker-publish.yml/dispatches" \
+              -f ref="$TAG" -f 'inputs[publish_release]=true' \
+              --jq '.workflow_run_id')
+          fi
+          timeout 25m gh run watch "$RUN_ID" --exit-status
+          if [ "$(gh release view "$TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" != false ]; then
+            echo "::error::The stable GitHub release for $TAG is not published"
+            exit 1
+          fi

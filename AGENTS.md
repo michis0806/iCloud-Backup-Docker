@@ -221,12 +221,14 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
 ## Changelog & Release Process
 
 - `dependency-update.yml` checks PyPI daily at 06:00 UTC against the exact
-  requirements pin. For a new candidate it builds a test image, runs the tests
-  inside that image and creates a review PR with both results. Failed validation
-  also fails the Action. An open version-specific PR is not duplicated; there
-  is no cache of supposedly deployed versions. This workflow does not merge,
-  publish a stable release or update running containers. `docker-publish.yml`
-  publishes on version tags or a manual dispatch.
+  requirements pin. A new candidate must build and pass the tests in its image.
+  On success the workflow commits the pin/changelog to the default branch and
+  atomically pushes the next patch tag, then explicitly dispatches the Docker
+  release workflow (GITHUB_TOKEN tag pushes do not trigger it). Failed checks
+  produce a review PR and a failed Action. Do not force-push the default branch
+  or release tags. Publication is retried if an automatic tag remains unreleased.
+  `docker-publish.yml` publishes production images and the GitHub release after
+  its own build, tests and smoke test. These workflows never deploy containers.
 - **CHANGELOG.md** follows the [Keep a Changelog](https://keepachangelog.com/) format.
 - New features and fixes go under `## [Unreleased]` until a version tag is created.
 - When tagging a release (`git tag v1.0.0`), rename `[Unreleased]` to `[1.0.0] - YYYY-MM-DD` and add a new empty `[Unreleased]` section above.

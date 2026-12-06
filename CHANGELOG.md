@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.6] - 2026-12-06
+
+### Changed
+- Erfolgreiche Kompatibilitätsprüfungen neuer pyicloud-Versionen lösen jetzt
+  automatisch ein Patch-Release aus: Versions-Pin, Changelog, Commit und Tag
+  werden erstellt; anschließend veröffentlicht der Release-Workflow die
+  erneut geprüften Docker-Images und das GitHub-Release.
+- Fehlgeschlagene Prüfungen bleiben als Update-PR zur Bearbeitung sichtbar.
+  Fehlgeschlagene Veröffentlichungen können beim nächsten Versionscheck erneut
+  angestoßen werden. Laufende Container werden nicht automatisch aktualisiert.
+
 ## [0.15.5] - 2026-12-06
 
 ### Changed

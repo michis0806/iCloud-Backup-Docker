@@ -283,12 +283,13 @@ sudo docker compose up -d
 ## Dependency updates
 
 GitHub Actions checks PyPI for a newer pyicloud version daily at 06:00 UTC.
-For a new candidate without an open update PR, it builds a Docker test image,
-runs the tests inside it and opens a PR with the results. Build or test failures
-also mark the workflow as failed. The exact pyicloud pin is reviewed before
-release because the authentication adapter uses internal library interfaces.
-Stable Docker images are published on version tags or a manual release-workflow
-dispatch; the dependency check does not update running containers.
+For a new candidate it builds a Docker test image and runs the compatibility
+suite inside it. Successful validation automatically updates the exact pin,
+adds a changelog entry and creates the next patch-version tag. The release
+workflow then builds and tests the production images before publishing them
+and the GitHub release. Failed candidate checks produce a review PR and a
+failed workflow instead. Publication failures can be retried on a later check.
+Running containers are not automatically updated by these workflows.
 
 ## Tech Stack
 
