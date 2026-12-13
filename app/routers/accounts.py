@@ -294,8 +294,13 @@ async def get_drive_folders(apple_id: str):
     if account["status"] != "authenticated":
         raise HTTPException(status_code=400, detail=t("api.accounts.not_authenticated"))
 
-    folders = icloud_service.get_drive_folders(apple_id)
-    return folders
+    try:
+        return await asyncio.to_thread(icloud_service.get_drive_folders, apple_id)
+    except Exception as exc:
+        log.error(t("icloud.drive_folders_error"), apple_id, exc)
+        raise HTTPException(
+            status_code=503, detail=t("api.accounts.drive_folders_unavailable"),
+        ) from exc
 
 
 @router.get("/{apple_id}/photo-libraries")

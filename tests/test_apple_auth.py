@@ -351,6 +351,7 @@ def test_private_pyicloud_interface_used_by_adapter_still_exists(tmp_path):
         "_clear_trusted_device_bridge_state", "_get_auth_headers",
         "_set_two_factor_delivery_state", "_supports_trusted_device_bridge",
         "_current_hsa2_boot_context", "_validate_token", "_update_state",
+        "_authenticate_with_token",
         "_srp_authentication", "trust_session", "request_2fa_code",
         "is_trusted_session", "requires_2fa", "requires_2sa",
     ):

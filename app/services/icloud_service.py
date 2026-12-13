@@ -3,10 +3,14 @@
 import json
 import logging
 import re
+import shutil
+from tempfile import TemporaryDirectory
 from pathlib import Path
+from typing import Callable, TypeVar
 
 from pyicloud.exceptions import (
     PyiCloudAccountLockedException,
+    PyiCloudAPIResponseException,
     PyiCloudConnectionException,
     PyiCloudFailedLoginException,
     PyiCloudServiceUnavailable,
@@ -29,6 +33,48 @@ _trusted_devices: dict[str, list[dict]] = {}
 # Cache of detected CloudKit ownerRecordName per apple_id.
 # Populated by get_drive_folders() and consumed by backup_service.
 _user_records: dict[str, str] = {}
+
+_QueryResult = TypeVar("_QueryResult")
+
+
+def _read_session_query(
+    apple_id: str, query: Callable[[PyiCloudService], _QueryResult],
+) -> _QueryResult:
+    """Use current worker cookies without letting discovery overwrite them.
+
+    pyicloud persists its cookie jar after *every* request, even a rejected
+    one. Reusing the web process's old session can therefore overwrite a
+    worker's renewed credentials. Discovery gets a private, disposable copy
+    instead; no password/keyring login or shared session-cache mutation occurs.
+    A 421 may race a worker renewal: copy the latest credentials and retry once.
+    """
+    for attempt in range(2):
+        if get_pending_2fa_session(apple_id) is not None:
+            raise PyiCloudServiceUnavailable(t("icloud.pending_challenge"))
+        with TemporaryDirectory(prefix="icloud-discovery-") as cookie_dir:
+            shutil.copytree(_cookie_dir_for(apple_id), cookie_dir, dirs_exist_ok=True)
+            api = PyiCloudService(
+                apple_id=apple_id, cookie_directory=cookie_dir,
+                verify=True, authenticate=False,
+            )
+            try:
+                # authenticate=False also prevents pyicloud's keyring lookup.
+                # Only redeem the saved token; never fall back to SRP/2FA.
+                if not api._refresh_verified_session():
+                    api._authenticate_with_token()
+                if api.requires_2fa or api.requires_2sa or not api.is_trusted_session:
+                    raise PyiCloudServiceUnavailable(t("icloud.no_session"))
+                return query(api)
+            except PyiCloudAccountLockedException:
+                raise
+            except (PyiCloudAPIResponseException, PyiCloudFailedLoginException) as exc:
+                # Token authentication can wrap the original API exception.
+                cause = exc.__cause__ if isinstance(exc, PyiCloudFailedLoginException) else exc
+                if attempt or getattr(cause, "code", None) != 421:
+                    raise
+            finally:
+                api.session.close()
+    raise AssertionError("unreachable")
 
 
 def _cookie_dir_for(apple_id: str) -> str:
@@ -468,10 +514,10 @@ def get_drive_folders(apple_id: str) -> list[dict]:
       - shared_not_owned: True if folder is shared *with* this user by
         someone else (cannot be downloaded via the standard API)
     """
-    api = get_session(apple_id)
-    if api is None:
-        return []
+    return _read_session_query(apple_id, lambda api: _drive_folders(apple_id, api))
 
+
+def _drive_folders(apple_id: str, api: PyiCloudService) -> list[dict]:
     # Determine the current user's CloudKit ownerRecordName via the
     # ckdatabasews /changes/database endpoint — the only reliable source.
     user_record = _user_records.get(apple_id) or _fetch_cloudkit_owner(api)
@@ -485,45 +531,42 @@ def get_drive_folders(apple_id: str) -> list[dict]:
         )
 
     folders = []
-    try:
-        root = api.drive
-        for child in root.dir():
-            node = root[child]
-            share_id = node.data.get("shareID")
-            shared_not_owned = False
-            if isinstance(share_id, dict):
-                owner = share_id.get("zoneID", {}).get("ownerRecordName", "")
-                if owner:
-                    if user_record:
-                        shared_not_owned = owner != user_record
-                    else:
-                        shared_not_owned = True
-                    log.info(
-                        t("icloud.folder_owner"),
-                        child,
-                        owner,
-                        t("icloud.share_foreign") if shared_not_owned else t("icloud.share_own"),
-                    )
-            folders.append(
-                {
-                    "name": child,
-                    "type": "folder" if node.type == "folder" else "file",
-                    "size": getattr(node, "size", None),
-                    "shared_not_owned": shared_not_owned,
-                }
-            )
-    except Exception as exc:
-        log.error(t("icloud.drive_folders_error"), apple_id, exc)
+    root = api.drive
+    for child in root.dir():
+        node = root[child]
+        share_id = node.data.get("shareID")
+        shared_not_owned = False
+        if isinstance(share_id, dict):
+            owner = share_id.get("zoneID", {}).get("ownerRecordName", "")
+            if owner:
+                if user_record:
+                    shared_not_owned = owner != user_record
+                else:
+                    shared_not_owned = True
+                log.info(
+                    t("icloud.folder_owner"),
+                    child,
+                    owner,
+                    t("icloud.share_foreign") if shared_not_owned else t("icloud.share_own"),
+                )
+        folders.append(
+            {
+                "name": child,
+                "type": "folder" if node.type == "folder" else "file",
+                "size": getattr(node, "size", None),
+                "shared_not_owned": shared_not_owned,
+            }
+        )
 
     return sorted(folders, key=lambda f: (f["shared_not_owned"], f["name"].lower()))
 
 
 def get_photo_libraries(apple_id: str) -> list[dict]:
     """List Photos CloudKit zones independently of their asset index state."""
-    api = get_session(apple_id)
-    if api is None:
-        raise PyiCloudServiceUnavailable(t("icloud.no_session"))
+    return _read_session_query(apple_id, _photo_libraries)
 
+
+def _photo_libraries(api: PyiCloudService) -> list[dict]:
     # api.photos performs an index query during construction. Prepare the same
     # authenticated CloudKit access and only request the zone listings here.
     api._request_pcs_for_service("photos")

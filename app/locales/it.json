@@ -1,7 +1,9 @@
 {
   "icloud.photo_libs_invalid_response": "Risposta non valida durante il recupero delle librerie foto ({scope}).",
   "tpl.account.retry_libraries": "Riprova",
+  "js.account.drive_folders_unavailable": "Impossibile recuperare le cartelle di iCloud Drive. Riprova.",
   "js.account.photo_libraries_unavailable": "Impossibile recuperare le librerie foto. Riprova.",
+  "api.accounts.drive_folders_unavailable": "Impossibile recuperare le cartelle di iCloud Drive. Riprova.",
   "api.accounts.photo_libraries_unavailable": "Impossibile recuperare le librerie foto. Riprova.",
   "api.accounts.deleted": "Account eliminato.",
   "api.accounts.exists": "L'account esiste già.",

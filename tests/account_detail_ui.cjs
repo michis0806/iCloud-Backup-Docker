@@ -24,6 +24,25 @@ test('Alpine initialization is not also called by x-init', () => {
     assert.match(template, /@click="submitReauth\(true\)"/);
 });
 
+test('failed Drive discovery preserves selections and can be retried', async () => {
+    const { context, state } = component();
+    context.console = { error: () => {} };
+    context.t = key => key;
+    state.selectedFolders = ['Documents'];
+    state.driveFolders = [{ name: 'Documents' }];
+    context.fetch = async () => ({ ok: false, json: async () => ({ detail: 'unavailable' }) });
+    await state.loadDriveFolders();
+    assert.equal(state.driveFoldersError, 'js.account.drive_folders_unavailable');
+    assert.equal(state.driveFoldersLoading, false);
+    assert.deepEqual(state.selectedFolders, ['Documents']);
+    assert.deepEqual(state.driveFolders, [{ name: 'Documents' }]);
+    context.fetch = async () => ({ ok: true, json: async () => [{ name: 'Desktop' }] });
+    await state.loadDriveFolders();
+    assert.equal(state.driveFoldersError, '');
+    assert.deepEqual(state.driveFolders, [{ name: 'Desktop' }]);
+    assert.deepEqual(state.selectedFolders, ['Documents']);
+});
+
 for (const status of ['error', 'requires_2fa', 'authenticated']) {
     test(`opening ${status} account does not start reauth`, async () => {
         const { state, timers } = component();

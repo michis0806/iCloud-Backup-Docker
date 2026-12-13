@@ -114,7 +114,14 @@
                                 <div class="spinner-border spinner-border-sm"></div>
                                 <span class="ms-2">{{ t('tpl.account.folders_loading') }}</span>
                             </div>
-                            <div x-show="!driveFoldersLoading">
+                            <div x-show="driveFoldersError" class="small text-warning mb-3" role="alert">
+                                <span x-text="driveFoldersError"></span>
+                                <button type="button" class="btn btn-sm btn-outline-secondary ms-2"
+                                        @click="loadDriveFolders()" :disabled="driveFoldersLoading">
+                                    {{ t('tpl.account.retry_libraries') }}
+                                </button>
+                            </div>
+                            <div x-show="!driveFoldersLoading && !driveFoldersError">
                                 <div class="form-check mb-3 border-bottom pb-2">
                                     <input class="form-check-input" type="checkbox"
                                            id="folder-all"
@@ -825,6 +832,7 @@ function accountConfig(appleId) {
         selectAllDrive: false,
         driveFolders: [],
         driveFoldersLoading: false,
+        driveFoldersError: '',
         photoLibraries: [],
         photoLibrariesLoaded: false,
         photoLibrariesLoading: false,
@@ -928,14 +936,21 @@ function accountConfig(appleId) {
         },
 
         async loadDriveFolders() {
+            if (this.driveFoldersLoading) return;
             this.driveFoldersLoading = true;
+            this.driveFoldersError = '';
             try {
                 const res = await fetch(`/api/accounts/${this.encodedId()}/drive-folders`);
-                this.driveFolders = await res.json();
+                if (!res.ok) throw new Error(t('js.account.drive_folders_unavailable'));
+                const folders = await res.json();
+                if (!Array.isArray(folders)) throw new Error(t('js.account.drive_folders_unavailable'));
+                this.driveFolders = folders;
             } catch (e) {
                 console.error(e);
+                this.driveFoldersError = t('js.account.drive_folders_unavailable');
+            } finally {
+                this.driveFoldersLoading = false;
             }
-            this.driveFoldersLoading = false;
         },
 
         async loadPhotoLibraries() {

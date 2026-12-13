@@ -92,6 +92,15 @@ uses `app.i18n` for its messages). Port fixes to the Apple flow itself
 
 ### Photo Download
 
+Drive-folder and photo-library discovery use `_read_session_query()` with a
+temporary copy of the account's persisted cookies. Never reuse the web cache or
+write discovery cookies back: pyicloud saves even rejected requests, which can
+overwrite a backup worker's renewed tokens. Validate the copied cookies first;
+`_authenticate_with_token()` is the token-only fallback (covered by offline
+tests). Construct with `authenticate=False` to suppress keyring/password login.
+A 421 gets one retry with a fresh copy; pending 2FA must remain untouched. Both
+discovery routes run off the event loop and expose failures as HTTP 503.
+
 Mediathek discovery uses `pyicloud.services.photos.client.PhotosCloudKitClient.zones_list()` for private and
 shared scopes after the Photos PCS handshake. Do not initialize `api.photos`
 just to list libraries: pyicloud 2026.10.1 eagerly checked the asset index there;

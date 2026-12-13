@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.8] - 2026-12-13
+
+### Fixed
+- Die Ordner- und Foto-Mediatheken-Auswahl liest aktuelle iCloud-Sitzungen aus
+  einer isolierten Cookie-Kopie. Erneuerte Zugangsdaten laufender Backups werden
+  übernommen, ohne dass alte Web-Sitzungen sie wieder überschreiben können.
+  Fehler 421 wird einmal mit neu eingelesenen Cookies wiederholt; automatische
+  Passwort-Anmeldungen und Eingriffe in offene 2FA-Abfragen bleiben ausgeschlossen.
+- Fehler beim Laden von Drive-Ordnern werden als Fehler gemeldet statt als
+  erfolgreiche leere Liste. Die Abfrage blockiert nicht mehr den Webserver.
+
 ## [0.15.7] - 2026-12-11
 
 ### Changed

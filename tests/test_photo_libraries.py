@@ -72,7 +72,7 @@ def test_discovers_undeleted_photo_library_zones_in_both_scopes(monkeypatch):
             _zone("SharedSync-deleted", deleted=True), _zone("shared"),
         ]},
     )
-    monkeypatch.setattr(icloud_service, "get_session", lambda _: api)
+    monkeypatch.setattr(icloud_service, "_read_session_query", lambda _, query: query(api))
 
     result = icloud_service.get_photo_libraries("test@example.test")
 
@@ -86,7 +86,9 @@ def test_discovers_undeleted_photo_library_zones_in_both_scopes(monkeypatch):
 
 
 def test_no_session_reports_discovery_failure(monkeypatch):
-    monkeypatch.setattr(icloud_service, "get_session", lambda _: None)
+    def unavailable(*args):
+        raise PyiCloudServiceUnavailable("No session")
+    monkeypatch.setattr(icloud_service, "_read_session_query", unavailable)
 
     with pytest.raises(PyiCloudServiceUnavailable):
         icloud_service.get_photo_libraries("test@example.test")
@@ -94,14 +96,14 @@ def test_no_session_reports_discovery_failure(monkeypatch):
 
 def test_empty_zone_lists_report_no_libraries(monkeypatch):
     api = _ICloudSession({"zones": []}, {"zones": []})
-    monkeypatch.setattr(icloud_service, "get_session", lambda _: api)
+    monkeypatch.setattr(icloud_service, "_read_session_query", lambda _, query: query(api))
 
     assert icloud_service.get_photo_libraries("test@example.test") == []
 
 
 def test_missing_private_zone_list_reports_discovery_failure(monkeypatch):
     api = _ICloudSession({}, {"zones": []})
-    monkeypatch.setattr(icloud_service, "get_session", lambda _: api)
+    monkeypatch.setattr(icloud_service, "_read_session_query", lambda _, query: query(api))
 
     with pytest.raises(PyiCloudServiceUnavailable):
         icloud_service.get_photo_libraries("test@example.test")
@@ -111,7 +113,7 @@ def test_missing_private_zone_list_reports_discovery_failure(monkeypatch):
 async def test_existing_claim_uses_the_bare_zone_id(monkeypatch, tmp_path):
     zone = _zone("SharedSync-family")
     api = _ICloudSession({"zones": []}, {"zones": [zone]})
-    monkeypatch.setattr(icloud_service, "get_session", lambda _: api)
+    monkeypatch.setattr(icloud_service, "_read_session_query", lambda _, query: query(api))
     monkeypatch.setattr(accounts.config_store, "_CONFIG_FILE", tmp_path / "config.yaml")
     owner = "owner@example.test"
     member = "member@example.test"
@@ -136,11 +138,11 @@ async def test_failed_shared_zone_listing_returns_service_unavailable(monkeypatc
     api = _ICloudSession({"zones": [_zone("PrimarySync")]}, {"serverErrorCode": "THROTTLED"})
     event_loop_thread = threading.get_ident()
 
-    def get_session(_):
+    def read_query(_, query):
         assert threading.get_ident() != event_loop_thread
-        return api
+        return query(api)
 
-    monkeypatch.setattr(icloud_service, "get_session", get_session)
+    monkeypatch.setattr(icloud_service, "_read_session_query", read_query)
     monkeypatch.setattr(accounts.config_store, "get_account", lambda _: {"status": "authenticated"})
     app = FastAPI()
     app.include_router(accounts.router)
