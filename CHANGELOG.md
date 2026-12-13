@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.9] - 2026-12-13
+
+### Fixed
+- Back up personal and shared photo libraries independently. An unfinished
+  iCloud index in one library no longer prevents backing up the other.
+- Open only the configured shared library in its owner or participant scope,
+  without depending on the personal library's index.
+- Retry only unavailable photo libraries after the other backup services have
+  run. Preserve completed library totals and identify unavailable libraries in
+  the backup summary. Incomplete backups remain marked as failed, and existing
+  files in unavailable libraries are not deleted or archived.
+
 ## [0.15.8] - 2026-12-13
 
 ### Fixed

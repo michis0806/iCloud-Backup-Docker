@@ -105,11 +105,19 @@ Mediathek discovery uses `pyicloud.services.photos.client.PhotosCloudKitClient.z
 shared scopes after the Photos PCS handshake. Do not initialize `api.photos`
 just to list libraries: pyicloud 2026.10.1 eagerly checked the asset index there;
 2026.11.2 defers that check until `photos.all`/the root library is accessed.
-Config/API IDs remain bare `SharedSync-…` zone names; actual backup lookup must
-also accept pyicloud's `shared:SharedSync-…` dictionary keys. Discovery errors
+Config/API IDs remain bare `SharedSync-…` zone names. Backup resolves only the
+configured shared zone in private (owner) or shared (participant) scope and
+opens it directly with `PhotoLibrary`; do not use `photos.libraries`, which can
+depend on the primary index or initialize unrelated libraries. Discovery errors
 must not be shown as an empty successful list. Keep the index checks for actual
 downloads, and never replace an unavailable shared library with an empty album
 that could trigger deletion/archive reconciliation.
+
+Personal and shared photo libraries run independently. An unavailable library
+must not block the other. The deferred retry keeps completed library results
+from this run and retries only unavailable libraries; never reuse these
+checkpoints across runs. Keep partial totals and name the unavailable library
+in the final summary. Any remaining failure still marks the backup incomplete.
 
 `_download_photo()` bypasses `photo.download()` (which loads everything into RAM) and instead **streams** the file directly to disk:
 

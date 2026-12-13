@@ -1361,8 +1361,8 @@ def _short_icloud_error(exc: BaseException, max_len: int = 120) -> str:
 def _get_photos_service(api, apple_id: str, info: dict | None = None):
     """Return ``api.photos`` or None if the service is unavailable.
 
-    Single attempt; the job orchestration retries the whole step once at the
-    end of the run.
+    Single attempt; the job orchestration retries unavailable libraries once
+    at the end of the run, retaining results from completed libraries.
     """
     try:
         return api.photos
@@ -1375,6 +1375,65 @@ def _get_photos_service(api, apple_id: str, info: dict | None = None):
         return None
 
 
+def _open_shared_photo_library(photos, library_id: str | None, apple_id: str):
+    """Resolve only the configured zone, without opening the primary library.
+
+    SharedSync zones can live in the private scope (owner) or shared scope
+    (participant). photos.libraries may initialize unrelated indexes first,
+    or skip private shared zones when the primary index is still running.
+    """
+    from pyicloud.services.photos.client import PhotosCloudKitClient
+    from pyicloud.services.photos.service import PhotoLibrary
+
+    if library_id and library_id.startswith("SharedSync-"):
+        for scope in ("private", "shared"):
+            client = PhotosCloudKitClient(
+                base_url=f"{photos.service_root}/database/1/com.apple.photos.cloud/production/{scope}",
+                session=photos.session, base_params=photos.params,
+            )
+            response = client.zones_list()
+            if (
+                "zones" not in response.model_fields_set
+                or "serverErrorCode" in (response.model_extra or {})
+            ):
+                raise PyiCloudServiceUnavailable(t("icloud.photo_libs_invalid_response", scope=scope))
+            for zone in response.zones:
+                if not zone.deleted and zone.zoneID.zoneName == library_id:
+                    return PhotoLibrary(
+                        photos, zone_id=zone.zoneID.model_dump(exclude_none=True),
+                        client=client, scope="shared-library",
+                    )
+    raise PyiCloudServiceUnavailable(
+        t("backup.photos_shared_not_found") % (library_id, apple_id)
+    )
+
+
+def _photo_library_label(key: str) -> str:
+    return t("icloud.library_own" if key == "primary" else "icloud.library_shared")
+
+
+def _combine_photo_results(libraries: dict[str, dict]) -> dict:
+    totals = {
+        key: sum(stats.get(key, 0) for stats in libraries.values())
+        for key in ("downloaded", "skipped", "deleted", "archived", "errors", "processed")
+    }
+    totals["libraries"] = libraries
+    unavailable = {key: stats for key, stats in libraries.items() if stats.get("unavailable")}
+    if unavailable:
+        def describe(field):
+            if len(libraries) == 1:
+                return next(iter(unavailable.values())).get(field, "")
+            return "; ".join(
+                f"{_photo_library_label(key)}: {stats.get(field, '')}"
+                for key, stats in unavailable.items()
+            )
+        totals["cause"] = describe("cause")
+        totals["detail"] = describe("detail")
+        if len(unavailable) == len(libraries):
+            totals["unavailable"] = True
+    return totals
+
+
 def run_photos_backup(
     apple_id: str,
     destination: str,
@@ -1385,70 +1444,64 @@ def run_photos_backup(
     config_id: str | None = None,
     sync_policy: str = SyncPolicy.KEEP,
     archive_base: Path | None = None,
+    library_results: dict[str, dict] | None = None,
 ) -> dict:
-    """Download iCloud Photos (and optionally shared/family library) to *destination*."""
-    stats = {"downloaded": 0, "skipped": 0, "deleted": 0, "archived": 0, "errors": 0}
-
-    api = icloud_service.get_session(apple_id)
-    if api is None:
-        log.error(t("backup.no_session"), apple_id)
-        return {**stats, "errors": 1}
+    """Back up each library independently, retaining completed results on retry."""
+    requested = [("primary", "Mediathek")]
+    if include_family:
+        requested.append(("shared", "Geteilte Mediathek"))
+    # This checkpoint belongs to this run only, never to a future backup.
+    results = {
+        key: dict(stats) for key, stats in (library_results or {}).items()
+        if key in dict(requested) and not stats.get("unavailable")
+    }
+    info: dict = {}
+    try:
+        api = icloud_service.get_session(apple_id)
+        photos = _get_photos_service(api, apple_id, info) if api is not None else None
+        if api is None:
+            info = {"cause": t("icloud.no_session"), "detail": t("icloud.no_session")}
+    except (BackupCancelled, *_AUTH_EXCEPTIONS):
+        raise
+    except Exception as exc:
+        photos = None
+        info = {"cause": _short_icloud_error(exc), "detail": _describe_icloud_error(exc)}
 
     dest_path = settings.backup_path / destination / "photos"
-    dest_path.mkdir(parents=True, exist_ok=True)
-
     archive_root = archive_base or (settings.archive_path / destination)
-
-    # ---- Personal library via api.photos.all ----
-    log.info(t("backup.photos_backup_start"), apple_id)
-
-    mediathek_dir = dest_path / "Mediathek"
-    archive_mediathek = archive_root / "photos" / "Mediathek"
-    info: dict = {}
-    photos = _get_photos_service(api, apple_id, info)
-    if photos is None:
-        return {**stats, "errors": 1, "unavailable": True, **info}
-    processed, _ = _backup_photo_library(
-        api, photos.all, mediathek_dir, "Mediathek",
-        excludes, stats, dry_run, config_id, sync_policy, archive_mediathek,
-        destination=destination,
-    )
-
-    # ---- Shared / family library ----
-    if include_family and shared_library_id and shared_library_id.startswith("SharedSync-"):
-        log.info(t("backup.photos_shared_backup_start"), shared_library_id, apple_id)
+    for key, directory in requested:
+        if key in results:
+            continue
+        _check_cancel(config_id)
+        stats = {"downloaded": 0, "skipped": 0, "deleted": 0, "archived": 0, "errors": 0}
+        if photos is None:
+            results[key] = {**stats, "errors": 1, "unavailable": True, **info}
+            continue
+        if key == "primary":
+            log.info(t("backup.photos_backup_start"), apple_id)
+        else:
+            log.info(t("backup.photos_shared_backup_start"), shared_library_id, apple_id)
         try:
-            libraries = photos.libraries
-            shared_lib = libraries.get(f"shared:{shared_library_id}")
-            if shared_lib is None:
-                # Older pyicloud versions keyed libraries by the bare zone ID.
-                shared_lib = libraries.get(shared_library_id)
-            if shared_lib is None:
-                log.warning(
-                    t("backup.photos_shared_not_found"),
-                    shared_library_id, apple_id,
-                )
-                stats["errors"] += 1
-            else:
-                shared_dir = dest_path / "Geteilte Mediathek"
-                archive_shared = archive_root / "photos" / "Geteilte Mediathek"
-                _backup_photo_library(
-                    api, shared_lib.all,
-                    shared_dir, "Geteilte Mediathek",
-                    excludes, stats, dry_run, config_id, sync_policy, archive_shared,
-                    destination=destination,
-                )
-        except BackupCancelled:
+            album = photos.all if key == "primary" else _open_shared_photo_library(
+                photos, shared_library_id, apple_id,
+            ).all
+            processed, _ = _backup_photo_library(
+                api, album, dest_path / directory, directory,
+                excludes, stats, dry_run, config_id, sync_policy,
+                archive_root / "photos" / directory, destination=destination,
+            )
+            stats["processed"] = processed
+            results[key] = stats
+        except (BackupCancelled, *_AUTH_EXCEPTIONS):
             raise
         except Exception as exc:
-            log.error(t("backup.photos_shared_error"), apple_id, exc)
-            stats["errors"] += 1
-    elif include_family:
-        log.warning(t("backup.photos_shared_not_found"), shared_library_id, apple_id)
-        stats["errors"] += 1
-
-    stats["processed"] = processed
-    return stats
+            detail = _describe_icloud_error(exc)
+            log.warning(t("backup.step_aborted"), _photo_library_label(key), apple_id, detail)
+            results[key] = {
+                **stats, "errors": stats["errors"] + 1, "unavailable": True,
+                "cause": _short_icloud_error(exc), "detail": detail,
+            }
+    return _combine_photo_results(results)
 
 
 def get_backup_storage_stats(destination: str) -> dict:
@@ -2452,7 +2505,7 @@ def _execute_step(
 ) -> tuple[dict | None, str | None, str | None]:
     """Run *step* once.
 
-    Returns ``(stats, None, None)`` or ``(None, short_cause, detail)`` if aborted.
+    Returns ``(stats, None, None)`` or ``(partial_stats, cause, detail)`` if aborted.
 
     ``BackupCancelled`` and auth exceptions propagate.
     """
@@ -2464,11 +2517,20 @@ def _execute_step(
         detail = _describe_icloud_error(exc)
         log.warning(t("backup.step_aborted"), t("backup.service_" + step.key), apple_id, detail)
         return None, _short_icloud_error(exc), detail
-    if stats.get("unavailable"):
+    pending_libraries = step.key == "photos" and any(
+        value.get("unavailable") for value in stats.get("libraries", {}).values()
+    )
+    if pending_libraries:
+        # Preserve successful work and retry only the unavailable libraries.
+        step.kwargs["library_results"] = {
+            key: value for key, value in stats["libraries"].items()
+            if not value.get("unavailable")
+        }
+    if stats.get("unavailable") or pending_libraries:
         cause = stats.get("cause") or t("backup.service_" + step.key)
         detail = stats.get("detail") or cause
         log.warning(t("backup.step_aborted"), t("backup.service_" + step.key), apple_id, detail)
-        return None, cause, detail
+        return stats, cause, detail
     return stats, None, None
 
 
@@ -2580,7 +2642,7 @@ def _run_backup_impl(
                 continue
             if first_abort is None:
                 first_abort = time.monotonic()
-            result[step.result_key] = None
+            result[step.result_key] = stats
             aborted.append(step)
 
         # Second pass: retry each aborted step once, after a minimum pause.
@@ -2601,7 +2663,7 @@ def _run_backup_impl(
                     result["success"] = False
             else:
                 log.error(t("backup.step_retry_failed"), t("backup.service_" + step.key), apple_id, detail)
-                result[step.result_key] = {
+                result[step.result_key] = stats if stats is not None else {
                     "downloaded": 0, "skipped": 0, "errors": 1,
                     "unavailable": True, "cause": cause,
                 }
@@ -2663,6 +2725,12 @@ def _run_backup_impl(
             summary += t("backup.summary_archived", count=p['archived'])
         summary += t("backup.summary_tail", skipped=p['skipped'], errors=p['errors'])
         parts.append(summary)
+        for key, library in p.get("libraries", {}).items():
+            if library.get("unavailable"):
+                parts.append(t(
+                    "backup.summary_step_unavailable",
+                    service=_photo_library_label(key), cause=library.get("cause", ""),
+                ))
     if result["contacts_stats"] and result["contacts_stats"].get("unavailable"):
         parts.append(t(
             "backup.summary_step_unavailable",
