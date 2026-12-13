@@ -10,235 +10,230 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.15.8] - 2026-12-13
 
 ### Fixed
-- Die Ordner- und Foto-Mediatheken-Auswahl liest aktuelle iCloud-Sitzungen aus
-  einer isolierten Cookie-Kopie. Erneuerte Zugangsdaten laufender Backups werden
-  übernommen, ohne dass alte Web-Sitzungen sie wieder überschreiben können.
-  Fehler 421 wird einmal mit neu eingelesenen Cookies wiederholt; automatische
-  Passwort-Anmeldungen und Eingriffe in offene 2FA-Abfragen bleiben ausgeschlossen.
-- Fehler beim Laden von Drive-Ordnern werden als Fehler gemeldet statt als
-  erfolgreiche leere Liste. Die Abfrage blockiert nicht mehr den Webserver.
+- Folder and photo library discovery reads current iCloud sessions from an
+  isolated copy of the cookies. Renewed credentials from running backups are
+  picked up without allowing stale web sessions to overwrite them.
+  Error 421 is retried once with freshly loaded cookies; discovery never starts
+  automatic password logins or interferes with pending 2FA challenges.
+- Drive folder discovery failures are reported as errors instead of successful
+  empty lists. The query no longer blocks the web server.
 
 ## [0.15.7] - 2026-12-11
 
 ### Changed
-- pyicloud auf **2026.12.0** aktualisiert. [Änderungen in pyicloud](https://github.com/timlaing/pyicloud/releases/tag/2026.12.0)
+- Updated pyicloud to **2026.12.0**. [Changes in pyicloud](https://github.com/timlaing/pyicloud/releases/tag/2026.12.0)
 
 ## [0.15.6] - 2026-12-06
 
 ### Changed
-- Erfolgreiche Kompatibilitätsprüfungen neuer pyicloud-Versionen lösen jetzt
-  automatisch ein Patch-Release aus: Versions-Pin, Changelog, Commit und Tag
-  werden erstellt; anschließend veröffentlicht der Release-Workflow die
-  erneut geprüften Docker-Images und das GitHub-Release.
-- Fehlgeschlagene Prüfungen bleiben als Update-PR zur Bearbeitung sichtbar.
-  Fehlgeschlagene Veröffentlichungen können beim nächsten Versionscheck erneut
-  angestoßen werden. Laufende Container werden nicht automatisch aktualisiert.
+- Successful compatibility checks for new pyicloud versions now trigger an
+  automatic patch release: the version pin, changelog, commit and tag are
+  created, then the release workflow publishes the Docker images and GitHub
+  release after testing them again.
+- Failed checks remain visible as update PRs for review. Failed publications
+  can be retried during the next version check. Running containers are not
+  updated automatically.
 
 ## [0.15.5] - 2026-12-06
 
 ### Changed
-- pyicloud auf **2026.11.2** aktualisiert. Der Anmeldeadapter verwendet den
-  umbenannten Authentifizierungs-Hook; die explizite Auswahl von Push oder SMS
-  und die strikte Prüfung bestätigter Codes bleiben erhalten. Die
-  Mediathekserkennung nutzt den neuen Importpfad des Photos-Clients.
-- Die tägliche Prüfung neuer pyicloud-Versionen vergleicht direkt mit dem
-  Versions-Pin, erstellt einen Docker-Testbuild und führt die Tests darin aus.
-  Build- und Testergebnisse stehen im Update-PR; fehlgeschlagene Prüfungen
-  markieren auch den Workflow als fehlgeschlagen. Der bisherige Versionscache
-  entfällt. Stabile Releases und Container-Updates bleiben separate Schritte.
-- Zusätzliche Regressionstests sichern die verzögerte Fotoindex-Prüfung der neuen
-  pyicloud-Version ab: Eine noch nicht bereite Mediathek wird erneut versucht
-  und löst keinen lokalen Lösch-/Archivabgleich aus.
+- Updated pyicloud to **2026.11.2**. The login adapter uses the renamed
+  authentication hook while retaining explicit push/SMS selection and strict
+  validation of accepted codes. Library discovery uses the Photos client's
+  new import path.
+- The daily pyicloud version check compares directly against the version pin,
+  builds a Docker test image and runs the tests inside it. Build and test
+  results appear in the update PR; failed checks also fail the workflow.
+  The previous version cache has been removed. Stable releases and container
+  updates remain separate steps.
+- Additional regression tests cover the new pyicloud version's deferred photo
+  index check: a library that is not ready is retried and never triggers local
+  deletion or archive reconciliation.
 
 ## [0.15.4] - 2026-12-06
 
 ### Fixed
-- Geteilte iCloud-Fotomediatheken werden über die CloudKit-Zonenliste erkannt,
-  auch wenn der Fotoindex noch nicht bereit ist. Gelöschte Zonen und geteilte
-  Alben werden dabei nicht als geteilte Mediathek angeboten.
-- Der Fotosicherungs-Schritt unterstützt die `shared:SharedSync-…`-Schlüssel
-  von pyicloud und behält bestehende Mediathek-IDs in der Konfiguration bei.
-  Eine nicht verfügbare konfigurierte Mediathek zählt als Fehler und wird nicht
-  als leere Fotoliste für den Lösch-/Archivabgleich behandelt.
-- Fehler beim Laden der Mediatheken erscheinen mit einer Wiederholen-Schaltfläche
-  statt der irreführenden Meldung, es gebe keine geteilte Mediathek. Die Abfrage
-  blockiert nicht mehr den Webserver. Indexprüfungen vor Fotosicherungen bleiben
-  unverändert aktiv.
+- Shared iCloud photo libraries are discovered through the CloudKit zone list,
+  even when the photo index is not ready. Deleted zones and shared albums are
+  not offered as shared libraries.
+- The photo backup step supports pyicloud's `shared:SharedSync-…` keys and
+  preserves existing library IDs in the configuration. An unavailable
+  configured library counts as an error instead of being treated as an empty
+  photo list for deletion or archive reconciliation.
+- Library discovery failures appear with a retry button instead of the
+  misleading message that no shared library exists. The query no longer
+  blocks the web server. Index checks before photo backups remain enabled.
 
 ## [0.15.3] - 2026-11-17
 
 ### Fixed
-- Fehlgeschlagene oder abgebrochene Drive-Ordnerabfragen werden nicht mehr als
-  leere Ordner behandelt. Bei einer unvollständigen Dateiliste entfällt der
-  lokale Lösch-/Archivabgleich; vorhandene Backups und Etag-Caches bleiben
-  erhalten. Der betroffene Schritt wird über die bestehende Fehlerbehandlung
-  erneut versucht.
+- Failed or interrupted Drive folder listings are no longer treated as empty
+  folders. Local deletion or archive reconciliation is skipped when the file
+  list is incomplete, preserving existing backups and Etag caches. The affected
+  step is retried through the existing error handling.
 
 ## [0.15.2] - 2026-11-17
 
-Vorabversion; Docker-Veröffentlichung zugunsten von 0.15.3 angehalten.
+Prerelease; Docker publication was stopped in favor of 0.15.3.
 
 ### Fixed
-- **Hängende Backups blockieren nicht mehr tagelang den Zeitplan:** Jeder
-  Account läuft in einem überwachten separaten Prozess. Nach standardmäßig
-  sechs Stunden (`BACKUP_TIMEOUT_SECONDS`, mindestens 60 Sekunden) wird der
-  Prozess beendet und der Lauf als fehlgeschlagen gemeldet; die übrigen
-  Accounts laufen weiter. Die Grenze umfasst auch die Speicherstatistik.
-  Fortschritt, Logs und Abbrechen funktionieren über die Prozessgrenze hinweg.
-- iCloud-Anfragen haben standardmäßig 10 Sekunden Verbindungs- und 120 Sekunden
-  Lese-Timeout. Laufende Downloads dürfen länger dauern, solange Daten ankommen.
-- Geplante Backups speichern Start, Ende und Laufzeit korrekt mit UTC-Zeitzone.
-  „Alle starten“ berücksichtigt auch Notizen und Erinnerungen.
+- **Stalled backups no longer block the schedule for days:** Each account runs
+  in a supervised separate process. After six hours by default
+  (`BACKUP_TIMEOUT_SECONDS`, minimum 60 seconds), the process is terminated
+  and the run is reported as failed; the remaining accounts continue. The
+  deadline also covers storage statistics. Progress, logs and cancellation
+  work across the process boundary.
+- iCloud requests have default connection and read timeouts of 10 and 120
+  seconds. Active downloads may take longer as long as data keeps arriving.
+- Scheduled backups correctly store start time, end time and duration with
+  the UTC timezone. "Start all" also includes Notes and Reminders.
 
 ### Documentation
-- Archivierung auf SMB-Freigaben: Liegt das Archiv im Backup-Verzeichnis,
-  sollte `ARCHIVE_PATH` denselben Container-Mount verwenden, damit große
-  Dateien verschoben statt zwischen getrennten Bind-Mounts kopiert werden.
+- Archiving on SMB shares: when the archive is inside the backup directory,
+  `ARCHIVE_PATH` should use the same container mount so large files can be
+  moved instead of copied between separate bind mounts.
 
 ## [0.15.1] - 2026-11-03
 
 ### Changed
-- **pyicloud 2026.10.1:** Update von 2026.10.0. Für Anmeldung, Fotos und Drive
-  ändert sich nichts; neu sind Sicherheitsschlüssel-Abbruch und erweiterte
-  Erinnerungsdaten („Frühe Erinnerungen“, „Dringend“), die jetzt mitgesichert
-  werden. Die Erinnerungsdateien werden deshalb beim ersten Lauf einmal neu
-  geschrieben.
+- **pyicloud 2026.10.1:** Updated from 2026.10.0. Authentication, Photos and
+  Drive behavior is unchanged. New features include cancelling security-key
+  authentication and extended reminder data ("Early Reminders", "Urgent"),
+  which is now backed up. Reminder files are therefore rewritten once on the
+  first run.
 
 ### Fixed
-- Interne Verwaltungsfelder der Erinnerungsmodelle (Serverkopien von Titel und
-  Notiz, Apple-Konto-ID aus frühen Erinnerungen) landen nicht im Backup.
-- Tests verwenden eigene temporäre Datenverzeichnisse statt `/config`. Dadurch
-  laufen sie auch ohne Root-Rechte, etwa im pyicloud-Update-Workflow, der für
-  2026.10.1 fälschlich fehlgeschlagene Tests gemeldet hatte.
+- Internal reminder model fields (server copies of the title and note, and
+  the Apple Account ID from early reminders) are excluded from backups.
+- Tests use their own temporary data directories instead of `/config`, so
+  they also run without root privileges. This fixes the pyicloud update
+  workflow, which had incorrectly reported test failures for 2026.10.1.
 
 ## [0.15.0] - 2026-10-14
 
 ### Changed
-- **pyicloud 2026.10.0:** Update von 2.7.0 auf die aktuelle pyicloud-Version
-  (Kalender-Versionierung). Der Pin bleibt exakt. Der 2FA-Adapter überspringt
-  die neue zusätzliche JSON-Abfrage des Auth-Endpunkts, damit Apple vor der
-  Kanalauswahl weiterhin keinen Code verschickt. Die eigene 409-Prüfung und der
-  Fallback für geteilte Drive-Ordner bleiben, weil sie strenger bzw. breiter
-  sind als die neuen Upstream-Varianten. `rich` ist keine Abhängigkeit mehr.
-- Gesperrte Apple-Accounts werden erkannt und klar gemeldet; gegen einen
-  gesperrten Account wird nicht erneut mit dem gespeicherten Passwort
-  angemeldet. Ist iCloud während der 2FA-Eingabe nicht erreichbar, bleibt die
-  laufende Abfrage für einen neuen Versuch offen.
-- Der pyicloud-Update-Workflow veröffentlicht nichts mehr automatisch. Er legt
-  für eine neue pyicloud-Version einen PR mit angehobenem Pin und
-  Testergebnis an, der vor dem Release geprüft wird.
+- **pyicloud 2026.10.0:** Updated from 2.7.0 to the current pyicloud version
+  (calendar versioning). The exact version pin is retained. The 2FA adapter
+  skips the new additional JSON request to the authentication endpoint so
+  Apple still does not send a code before the user selects a channel. The
+  custom 409 check and shared Drive folder fallback are retained because
+  they are stricter and cover more cases, respectively, than the new upstream
+  implementations. `rich` is no longer a dependency.
+- Locked Apple Accounts are detected and clearly reported; stored-password
+  login is not retried against a locked account. If iCloud is unreachable
+  while a 2FA code is being entered, the pending challenge remains available
+  for another attempt.
+- The pyicloud update workflow no longer publishes automatically. For a new
+  pyicloud version, it creates a PR with the updated pin and test results for
+  review before release.
 
 ### Fixed
-- Ein abgebrochener Backup-Schritt (Drive, Fotos, Kontakte, Kalender,
-  Erinnerungen, Notizen), z. B. weil der iCloud-Fotodienst kurzzeitig nicht
-  verfügbar ist („Photos service not available“), stoppt den Job nicht mehr.
-  Die übrigen Schritte laufen weiter, der abgebrochene Schritt wird am Ende des
-  Jobs (frühestens 60 s nach dem ersten Abbruch) einmal wiederholt. Es gibt
-  keine Wartezeiten mehr innerhalb eines Schritts. Schlägt auch der zweite
-  Versuch fehl, wird der Job als fehlgeschlagen markiert; die echte
-  Apple-Fehlermeldung (HTTP-Status, Grund, URL-Pfad, Antwortinhalt) steht im
-  Log, eine Kurzfassung in Zusammenfassung und Pushover-Benachrichtigung. Für
-  nicht verfügbare Schritte läuft nie ein Abgleich (Archivieren/Löschen).
+- An aborted backup step (Drive, Photos, Contacts, Calendar, Reminders or
+  Notes), for example because the iCloud Photos service is temporarily
+  unavailable ("Photos service not available"), no longer stops the job.
+  The other steps continue, and the aborted step is retried once at the end
+  of the job, at least 60 seconds after the first failure. Steps no longer
+  wait internally. If the second attempt also fails, the job is marked as
+  failed. The actual Apple error (HTTP status, reason, URL path and response
+  body) is recorded in the log, with a shorter version in the summary and
+  Pushover notification. Unavailable steps never run archive or deletion
+  reconciliation.
 
 ## [0.14.2] - 2026-10-13
 
 ### Changed
-- Neubau des Images ohne inhaltliche Änderung. Der ursprünglich automatisch
-  erzeugte Eintrag „Bump pyicloud dependency to version 2026.10.0“ war falsch:
-  `requirements.txt` pinnte weiterhin pyicloud 2.7.0, und genau diese Version
-  war im Image enthalten. Das tatsächliche Update folgt in 0.15.0.
+- Rebuilt the image without functional changes. The originally generated
+  entry, "Bump pyicloud dependency to version 2026.10.0", was incorrect:
+  `requirements.txt` still pinned pyicloud 2.7.0, which was the version
+  included in the image. The actual update follows in 0.15.0.
 
 ## [0.14.1] - 2026-10-11
 
 ### Fixed
-- Laufende Backups werden während der Verbindungsprüfung und der abschließenden
-  Speicherstatistik nicht mehr durch eine Statusabfrage fälschlich als
-  „durch Neustart unterbrochen“ markiert. Tatsächlich unterbrochene Läufe werden
-  weiterhin beim Anwendungsstart zurückgesetzt.
+- Status queries no longer incorrectly mark running backups as "interrupted
+  by restart" during the connection check or final storage statistics scan.
+  Runs that were actually interrupted are still reset at application startup.
 
 ## [0.14.0] - 2026-10-02
 
 ### Added
-- **Französisch, Italienisch und Spanisch:** `UI_LANGUAGE` akzeptiert jetzt
-  zusätzlich `fr`, `it` und `es`. Die Kataloge wurden maschinell aus dem
-  englischen und deutschen Katalog übersetzt; Verbesserungen von
-  Muttersprachlern sind willkommen. Baut auf der Übersetzungsgrundlage von
-  Jeremy Mikkelsen (0.13.0) auf.
+- **French, Italian and Spanish:** `UI_LANGUAGE` now also accepts `fr`, `it`
+  and `es`. The catalogs were machine-translated from the English and German
+  catalogs; improvements from native speakers are welcome. Built on Jeremy
+  Mikkelsen's translation groundwork in 0.13.0.
 
 ## [0.13.0] - 2026-10-02
 
 ### Added
-- **Englische Oberfläche:** Neue Umgebungsvariable `UI_LANGUAGE` (`de` oder `en`,
-  Standard `de`). Sie schaltet Web-Oberfläche, Status- und Fehlermeldungen,
-  2FA-Texte, Scheduler- und Backup-Fortschritt sowie die Logzeilen im Log-Viewer
-  um. Das Datumsformat folgt der Sprache. Die Texte liegen in
-  `app/locales/de.json` und `app/locales/en.json`. Mit dem Standardwert ändert
-  sich für bestehende Installationen nichts; bereits in `config.yaml`
-  gespeicherte Meldungen behalten ihre Sprache.
-  Beigetragen von Jeremy Mikkelsen.
+- **English interface:** New environment variable `UI_LANGUAGE` (`de` or
+  `en`, default `de`). It controls the web interface, status and error
+  messages, 2FA text, scheduler and backup progress, and log viewer messages.
+  Date formatting follows the selected language. Text is stored in
+  `app/locales/de.json` and `app/locales/en.json`. The default preserves
+  existing installations' behavior; messages already stored in `config.yaml`
+  keep their original language.
+  Contributed by Jeremy Mikkelsen.
 
 ## [0.12.2] - 2026-09-25
 
 ### Fixed
-- **Healthcheck erkennt nicht erreichbaren Speicher:** `/health` liest jetzt
-  `/backups`, `/config` und `/archive` und antwortet mit HTTP 503 samt
-  betroffenen Pfaden, wenn ein Volume nicht lesbar ist (z. B. `Host is down`
-  bei abgerissener SMB-Verbindung). Docker markiert den Container dann als
-  `unhealthy`, statt ihn trotz fehlschlagender Backups als `healthy` zu führen.
-  Hängende Mounts werden nach 3 Sekunden als Fehler gemeldet.
+- **Health check detects unreachable storage:** `/health` now reads
+  `/backups`, `/config` and `/archive` and returns HTTP 503 with the affected
+  paths if a volume is unreadable, for example `Host is down` after an SMB
+  connection drops. Docker then marks the container as `unhealthy` instead
+  of reporting it as `healthy` despite failing backups. Stalled mounts are
+  reported as errors after 3 seconds.
 
 ### Documentation
-- README und `docker-compose.yml` beschreiben das Einbinden von
-  Netzwerkfreigaben: dauerhaft auf dem Host mounten (kein systemd-Automount mit
-  Idle-Timeout) und per `propagation: rslave` einbinden, damit ein Remount auf
-  dem Host ohne Container-Neustart ankommt.
+- The README and `docker-compose.yml` explain how to attach network shares:
+  mount them persistently on the host (without systemd automount idle
+  timeouts) and use `propagation: rslave` so host remounts become visible
+  without restarting the container.
 
 ## [0.12.1] - 2026-09-20
 
 ### Fixed
-- Explizit als gültig bestätigte 2FA-Codes in Apples HTTP-409/HSA2-Antworten
-  schließen jetzt die Session-Vertrauensprüfung ab; HTTP 409 allein gilt nicht
-  als erfolgreiche Anmeldung.
-- Die Konto-Detailseite startet Reauth nicht mehr automatisch und initialisiert
-  sich nur einmal. Verbindung prüfen bleibt unabhängig vom Reauth-Dialog nutzbar
-  und prüft bei ausstehender 2FA die bestehenden Cookies ohne neuen Login.
+- 2FA codes explicitly confirmed as valid in Apple's HTTP 409/HSA2 responses
+  now complete session trust verification. HTTP 409 alone is not treated as
+  a successful login.
+- The account detail page no longer starts reauthentication automatically
+  and initializes only once. The connection check remains available
+  independently of the reauthentication dialog and checks existing cookies
+  without a new login when 2FA is pending.
 
 ## [0.12.0] - 2026-09-19
 
 ### Fixed
-- **Reauth sendet nur den gewählten 2FA-Kanal:** Apple Push und SMS werden
-  explizit im Dialog angefordert. Automatischer Codeversand beim Login,
-  zusätzliche Push-Anfragen und automatischer SMS-Fallback entfallen.
-- **Korrekte Code-Prüfung und Session-Bestätigung:** Der beim Versand gewählte
-  Kanal bleibt für die Prüfung erhalten. Nach einer mehrdeutigen Apple-Antwort
-  wird die bestehende Session geprüft. Bereits akzeptierte Codes werden bei
-  einem erneuten Abschlussversuch nicht nochmals eingelöst.
-- Laufende Challenges werden bei Reconnect wiederverwendet, statt einen
-  konkurrierenden Login zu starten. Abgelaufene Challenges können nach zehn
-  Minuten neu gestartet werden.
+- **Reauthentication uses only the selected 2FA channel:** Apple push and
+  SMS are explicitly requested in the dialog. Automatic code delivery on
+  login, additional push requests and automatic SMS fallback have been removed.
+- **Correct code verification and session confirmation:** The channel selected
+  when sending the code is retained for verification. After an ambiguous
+  Apple response, the existing session is checked. Previously accepted codes
+  are not submitted again when retrying session completion.
+- Pending challenges are reused on reconnect instead of starting a competing
+  login. Expired challenges can be restarted after ten minutes.
 
 ### Changed
-- pyicloud ist auf die mit dem interaktiven Auth-Adapter getestete Version
-  2.7.0 festgelegt. Ein Upgrade erfordert die erneute Prüfung der Pause- und
-  Bridge-Schnittstellen.
+- pyicloud is pinned to version 2.7.0, which was tested with the interactive
+  authentication adapter. An upgrade requires rechecking the pause and bridge
+  interfaces.
 
 ## [0.11.4] 2026-09-15
 ### Fixed
-- **Container startete nicht mehr (`ModuleNotFoundError: No module named 'rich'`)** –
-  pyicloud 2.7.0 importiert beim Laden von `pyicloud.services.notes` das Paket
-  `rich`, deklariert es aber nicht als Dependency. Da der Import bereits in
-  `app/main.py` ausgelöst wird, brach uvicorn beim Start ab und der Container
-  lief in eine Restart-Schleife. `rich` ist jetzt explizit in
-  `requirements.txt` aufgeführt.
+- **Container failed to start (`ModuleNotFoundError: No module named 'rich'`)** –
+  pyicloud 2.7.0 imports `rich` when loading `pyicloud.services.notes` but does
+  not declare it as a dependency. Because the import is already triggered in
+  `app/main.py`, uvicorn failed at startup and the container entered a restart
+  loop. `rich` is now explicitly listed in `requirements.txt`.
 
 ### Changed
-- **CI: Image wird vor dem Push gegen `/health` smoke-getestet** – der
-  Release-Workflow hat das Image bisher ungetestet nach `:latest`
-  gepusht, sodass ein Container, der gar nicht startet, unbemerkt an
-  alle Nutzer ausgerollt wurde. `docker-publish.yml` baut jetzt zuerst
-  ein lokales amd64-Image, startet es und wartet auf eine Antwort von
-  `/health`; schlägt das fehl, bricht der Workflow mit den
-  Container-Logs ab, bevor irgendetwas gepusht wird.
+- **CI smoke-tests the image against `/health` before pushing** – the release
+  workflow previously pushed the untested image to `:latest`, distributing
+  a container that could not start without detecting the failure.
+  `docker-publish.yml` now first builds a local amd64 image, starts it and
+  waits for a response from `/health`. If this fails, the workflow stops and
+  displays the container logs before pushing anything.
 
 ## [0.11.3] 2026-09-05
 
@@ -473,13 +468,13 @@ Vorabversion; Docker-Veröffentlichung zugunsten von 0.15.3 angehalten.
 ## [0.9.21] - 2026-05-04
 
 ### Fixed
-- **Zombie `[curl] <defunct>` Prozesse** – Der Container lief mit `uvicorn`
-  als PID 1 ohne Init. Die Docker `HEALTHCHECK`-Aufrufe von `curl` (alle 30 s
-  via `sh -c`) wurden nach Beenden ihrer Shell-Wrapper an PID 1 reparented,
-  aber von uvicorn nicht reaped, sodass sich Hunderte Zombies ansammeln
-  konnten. Das Image installiert jetzt `tini` und nutzt es als
-  `ENTRYPOINT`, der Kindprozesse korrekt reaped. Zusätzlich aktiviert
-  `docker-compose.yml` `init: true` als Defense-in-Depth.
+- **Zombie `[curl] <defunct>` processes** – The container ran `uvicorn` as
+  PID 1 without an init process. Docker's `curl` `HEALTHCHECK` calls (every
+  30 seconds through `sh -c`) were reparented to PID 1 after their shell
+  wrappers exited, but uvicorn did not reap them, allowing hundreds of zombies
+  to accumulate. The image now installs `tini` and uses it as the `ENTRYPOINT`
+  to reap child processes correctly. In addition, `docker-compose.yml` enables
+  `init: true` as defense in depth.
 
 ## [0.9.20] - 2026-04-19
 
@@ -535,17 +530,27 @@ Vorabversion; Docker-Veröffentlichung zugunsten von 0.15.3 angehalten.
 ## [0.9.13] 2026-03-17
 
 ### Fixed
-- **Reconnect-Button funktioniert jetzt** – Der „Erneut verbinden"-Button auf dem Dashboard hat bei abgelaufener Session nichts getan, weil `authenticate()` ohne Passwort aufgerufen wurde. Der Button zeigt jetzt einen Lade-Spinner und öffnet bei Bedarf ein Passwort-Eingabefeld.
-- Bessere Fehlermeldungen bei abgelaufenen Sessions (statt kryptischem „No password set")
+- **Reconnect button now works** – The dashboard's "Reconnect" button did
+  nothing when the session had expired because `authenticate()` was called
+  without a password. The button now shows a loading spinner and opens a
+  password field when needed.
+- Clearer error messages for expired sessions instead of the cryptic
+  "No password set".
 
 ### Added
-- **Neu autorisieren auf der Detailseite** – Neuer „Neu autorisieren"-Button mit Passwort-Eingabe und 2FA-Dialog direkt auf der Account-Konfigurationsseite
-- „Verbindung prüfen" blendet bei abgelaufenem Token automatisch das Reauth-Formular ein
+- **Reauthorization on the detail page** – New "Reauthorize" button with
+  password entry and a 2FA dialog directly on the account configuration page.
+- "Check connection" automatically displays the reauthentication form when
+  the token has expired.
 
 ## [0.9.12] 2026-03-16
 
 ### Added
-- **Pushover-Benachrichtigungen** – Push-Notifications bei fehlerhaften Backups, ablaufenden und abgelaufenen Tokens über [Pushover](https://pushover.net). Konfiguration über `PUSHOVER_ENABLED`, `PUSHOVER_API_TOKEN`, `PUSHOVER_USER_KEY` und optional `PUSHOVER_DEVICES` (kommaseparierte Gerätenamen). Funktioniert parallel zu den bestehenden Synology DSM-Benachrichtigungen.
+- **Pushover notifications** – Push notifications for failed backups and
+  expiring or expired tokens through [Pushover](https://pushover.net).
+  Configured through `PUSHOVER_ENABLED`, `PUSHOVER_API_TOKEN`,
+  `PUSHOVER_USER_KEY` and optionally `PUSHOVER_DEVICES` (comma-separated
+  device names). Works alongside the existing Synology DSM notifications.
 
 ## [0.9.11] 2026-03-02
 

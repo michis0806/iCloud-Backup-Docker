@@ -13,7 +13,7 @@ class PrepareReleaseTests(unittest.TestCase):
 
         self.assertEqual(tag, "v1.2.10")
         self.assertTrue(changelog.startswith("# Changelog\n\n## [Unreleased]\n\n## [1.2.10] - 2026-12-06\n"))
-        self.assertIn("### Changed\n- pyicloud auf **2026.11.3**", changelog)
+        self.assertIn("### Changed\n- Updated pyicloud to **2026.11.3**. [Changes in pyicloud]", changelog)
         self.assertTrue(changelog.endswith(PREVIOUS_RELEASE))
 
     def test_preserves_and_promotes_unreleased_entries(self):

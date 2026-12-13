@@ -24,8 +24,8 @@ def prepare_release(changelog: str, latest_tag: str, pyicloud_version: str, date
     entries = rest[:previous_release.start()].strip()
     remaining = rest[previous_release.start():]
     entry = (
-        f"- pyicloud auf **{pyicloud_version}** aktualisiert. "
-        "[Änderungen in pyicloud]"
+        f"- Updated pyicloud to **{pyicloud_version}**. "
+        "[Changes in pyicloud]"
         f"(https://github.com/timlaing/pyicloud/releases/tag/{pyicloud_version})"
     )
     if re.search(r"^### Changed$", entries, re.MULTILINE):
