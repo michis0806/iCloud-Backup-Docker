@@ -740,6 +740,109 @@ def _apply_sync_policy(
         stats["errors"] += 1
 
 
+def _sync_drive_file(
+    node,
+    rel_path: str,
+    local_path: Path,
+    stats: dict,
+    pkg_sizes: dict[str, int],
+    dry_run: bool = False,
+) -> bool:
+    """Download one Drive file node to *local_path* when it is new or outdated.
+
+    Updates *stats* and *pkg_sizes* in place. Returns True when a download
+    was attempted (successfully or not), False when the file was skipped.
+    """
+    # Package size cache: iCloud delivers bundles (e.g. .sparsebundle)
+    # as compressed archives via package_token.  The metadata size
+    # (node.size) differs from the actual download size, so a normal
+    # size comparison would trigger an unnecessary re-download every
+    # run.  When a previous download recorded the real on-disk size we
+    # accept it if the mtime also still matches.
+    if local_path.exists() and rel_path in pkg_sizes:
+        try:
+            _st = local_path.stat()
+            if _st.st_size == pkg_sizes[rel_path]:
+                remote_mtime = node.date_modified.timestamp() if node.date_modified else 0
+                if abs(remote_mtime - _st.st_mtime) <= 2:
+                    log.debug(t("backup.package_cache_hit"), rel_path, pkg_sizes[rel_path])
+                    stats["skipped"] += 1
+                    return False
+        except OSError:
+            pass
+
+    if not _file_needs_update(node, local_path):
+        stats["skipped"] += 1
+        return False
+
+    # Log remote node metadata to help diagnose repeated downloads
+    _node_type = getattr(node, "type", "unknown")
+    _node_size = node.size if node.size else 0
+    _node_mtime = node.date_modified if node.date_modified else None
+    _node_drivewsid = node.data.get("drivewsid", "") if hasattr(node, "data") else ""
+    log.debug(
+        t("backup.download_starting"),
+        rel_path, _node_type, _node_size, _node_mtime, _node_drivewsid,
+    )
+
+    if dry_run:
+        log.info(t("backup.dry_run_would_download"), rel_path)
+        stats["downloaded"] += 1
+        return False
+
+    local_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = local_path.with_suffix(local_path.suffix + ".tmp")
+
+    try:
+        with open(tmp_path, "wb") as fh:
+            response = _open_drive_node(node, rel_path, stream=True)
+            copyfileobj(response.raw, fh)
+        tmp_path.rename(local_path)
+
+        if node.date_modified:
+            mtime = node.date_modified.timestamp()
+            os.utime(local_path, (mtime, mtime))
+
+        # Log post-download comparison to detect persistent mismatches
+        _local_stat = local_path.stat()
+        _local_size = _local_stat.st_size
+        _local_mtime = _local_stat.st_mtime
+        if _node_size and _local_size != _node_size:
+            log.info(
+                t("backup.package_download"),
+                rel_path, _node_size, _local_size,
+            )
+            pkg_sizes[rel_path] = _local_size
+        if _node_mtime:
+            _remote_ts = _node_mtime.timestamp()
+            if abs(_remote_ts - _local_mtime) > 2:
+                log.warning(
+                    t("backup.mtime_mismatch"),
+                    rel_path, _remote_ts, _local_mtime,
+                    abs(_remote_ts - _local_mtime),
+                )
+
+        log.info(t("backup.downloaded"), rel_path)
+        stats["downloaded"] += 1
+    except Exception as exc:
+        log.error(t("backup.download_error"), rel_path, exc)
+        _drivewsid = node.data.get("drivewsid", "")
+        if _drivewsid.startswith("FILE_IN_SHARED_FOLDER"):
+            log.warning(
+                t("backup.hint_shared_folder"),
+                rel_path,
+            )
+        elif _has_url_special_chars(rel_path):
+            log.warning(
+                t("backup.hint_special_chars"),
+                rel_path,
+            )
+        if tmp_path.exists():
+            tmp_path.unlink()
+        stats["errors"] += 1
+    return True
+
+
 def sync_drive_folder(
     apple_id: str,
     folder_name: str,
@@ -804,95 +907,10 @@ def sync_drive_folder(
             continue
 
         remote_files.add(rel_path)
-        local_path = dest / rel_path
-
-        # Package size cache: iCloud delivers bundles (e.g. .sparsebundle)
-        # as compressed archives via package_token.  The metadata size
-        # (node.size) differs from the actual download size, so a normal
-        # size comparison would trigger an unnecessary re-download every
-        # run.  When a previous download recorded the real on-disk size we
-        # accept it if the mtime also still matches.
-        if local_path.exists() and rel_path in pkg_sizes:
-            try:
-                _st = local_path.stat()
-                if _st.st_size == pkg_sizes[rel_path]:
-                    remote_mtime = node.date_modified.timestamp() if node.date_modified else 0
-                    if abs(remote_mtime - _st.st_mtime) <= 2:
-                        log.debug(t("backup.package_cache_hit"), rel_path, pkg_sizes[rel_path])
-                        stats["skipped"] += 1
-                        continue
-            except OSError:
-                pass
-
-        if not _file_needs_update(node, local_path):
-            stats["skipped"] += 1
+        if not _sync_drive_file(
+            node, rel_path, dest / rel_path, stats, pkg_sizes, dry_run,
+        ):
             continue
-
-        # Log remote node metadata to help diagnose repeated downloads
-        _node_type = getattr(node, "type", "unknown")
-        _node_size = node.size if node.size else 0
-        _node_mtime = node.date_modified if node.date_modified else None
-        _node_drivewsid = node.data.get("drivewsid", "") if hasattr(node, "data") else ""
-        log.debug(
-            t("backup.download_starting"),
-            rel_path, _node_type, _node_size, _node_mtime, _node_drivewsid,
-        )
-
-        if dry_run:
-            log.info(t("backup.dry_run_would_download"), rel_path)
-            stats["downloaded"] += 1
-            continue
-
-        local_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = local_path.with_suffix(local_path.suffix + ".tmp")
-
-        try:
-            with open(tmp_path, "wb") as fh:
-                response = _open_drive_node(node, rel_path, stream=True)
-                copyfileobj(response.raw, fh)
-            tmp_path.rename(local_path)
-
-            if node.date_modified:
-                mtime = node.date_modified.timestamp()
-                os.utime(local_path, (mtime, mtime))
-
-            # Log post-download comparison to detect persistent mismatches
-            _local_stat = local_path.stat()
-            _local_size = _local_stat.st_size
-            _local_mtime = _local_stat.st_mtime
-            if _node_size and _local_size != _node_size:
-                log.info(
-                    t("backup.package_download"),
-                    rel_path, _node_size, _local_size,
-                )
-                pkg_sizes[rel_path] = _local_size
-            if _node_mtime:
-                _remote_ts = _node_mtime.timestamp()
-                if abs(_remote_ts - _local_mtime) > 2:
-                    log.warning(
-                        t("backup.mtime_mismatch"),
-                        rel_path, _remote_ts, _local_mtime,
-                        abs(_remote_ts - _local_mtime),
-                    )
-
-            log.info(t("backup.downloaded"), rel_path)
-            stats["downloaded"] += 1
-        except Exception as exc:
-            log.error(t("backup.download_error"), rel_path, exc)
-            _drivewsid = node.data.get("drivewsid", "")
-            if _drivewsid.startswith("FILE_IN_SHARED_FOLDER"):
-                log.warning(
-                    t("backup.hint_shared_folder"),
-                    rel_path,
-                )
-            elif _has_url_special_chars(rel_path):
-                log.warning(
-                    t("backup.hint_special_chars"),
-                    rel_path,
-                )
-            if tmp_path.exists():
-                tmp_path.unlink()
-            stats["errors"] += 1
 
         # Update progress
         if config_id is not None:
@@ -962,6 +980,114 @@ def _is_folder_fully_excluded(folder_name: str, excludes: list[str] | None) -> b
     return False
 
 
+ROOT_FILES_CACHE_KEY = "_root-files"
+
+
+def _is_foreign_share(apple_id: str, node) -> bool:
+    """True when *node* is shared *with* this user by another Apple ID."""
+    share_id = node.data.get("shareID") if hasattr(node, "data") else None
+    if not isinstance(share_id, dict):
+        return False
+    owner = share_id.get("zoneID", {}).get("ownerRecordName", "")
+    if not owner:
+        return False
+    user_record = icloud_service.get_user_record(apple_id)
+    return not user_record or owner != user_record
+
+
+def sync_drive_root_files(
+    apple_id: str,
+    selection: list[str],
+    destination_path: Path,
+    destination_key: str,
+    excludes: list[str] | None = None,
+    dry_run: bool = False,
+    config_id: str | None = None,
+    sync_policy: str = SyncPolicy.DELETE,
+    archive_base: Path | None = None,
+) -> tuple[dict, set[str]]:
+    """Synchronise files stored directly in the iCloud Drive root.
+
+    Files are selected when *selection* contains ``__ALL__`` or names them
+    explicitly. They are written to *destination_path* itself (next to the
+    synced folders). Returns ``(stats, root_file_names)`` where
+    *root_file_names* holds every file name found in the remote root, so the
+    caller can avoid treating those entries as folders.
+    """
+    stats = {"downloaded": 0, "deleted": 0, "archived": 0, "skipped": 0, "errors": 0}
+
+    api = icloud_service.get_session(apple_id)
+    if api is None:
+        log.error(t("backup.no_session"), apple_id)
+        return {**stats, "errors": 1}, set()
+
+    root = api.drive
+    # Let listing failures escape (like sync_drive_folder) so no local file
+    # is reconciled as deleted on the basis of an incomplete listing.
+    root_files = {}
+    for name in root.dir():
+        node = root[name]
+        if getattr(node, "type", None) != "folder":
+            root_files[name] = node
+
+    backup_all = "__ALL__" in selection
+    wanted = [
+        name for name in sorted(root_files)
+        if (backup_all or name in selection)
+        and not is_excluded(name, excludes or [])
+        and not _is_foreign_share(apple_id, root_files[name])
+    ]
+
+    destination_path.mkdir(parents=True, exist_ok=True)
+    if wanted:
+        log.info(t("backup.drive_sync_root_files"), len(wanted), destination_path)
+
+    cache = _load_cache(destination_key, ROOT_FILES_CACHE_KEY)
+    pkg_sizes: dict[str, int] = cache.get("_package_sizes", {})
+
+    for name in wanted:
+        _check_cancel(config_id)
+        local_path = destination_path / name
+        # Older versions treated root files as folders and left an empty
+        # directory with the file's name behind; it would block the download.
+        if not dry_run and local_path.is_dir() and not any(local_path.iterdir()):
+            local_path.rmdir()
+            log.info(t("backup.root_file_stale_dir_removed"), name)
+        if not _sync_drive_file(
+            root_files[name], name, local_path, stats, pkg_sizes, dry_run,
+        ):
+            continue
+        if config_id is not None:
+            _set_progress(config_id, {
+                "phase": "drive",
+                "folder": "/",
+                "current_file": name,
+                **stats,
+            })
+
+    # Root-level local files whose remote counterpart no longer exists.
+    if not dry_run and sync_policy != SyncPolicy.KEEP:
+        archive_root = archive_base or (settings.archive_path / destination_key)
+        archive_dest = archive_root / "drive"
+        for local_file in destination_path.iterdir():
+            if (
+                local_file.is_file()
+                and not local_file.name.endswith(".tmp")
+                and local_file.name not in root_files
+            ):
+                _apply_sync_policy(
+                    local_file, local_file.name, sync_policy, archive_dest, stats,
+                )
+
+    if stats["errors"] == 0 and not dry_run:
+        cache["_package_sizes"] = {
+            k: v for k, v in pkg_sizes.items() if k in root_files
+        }
+        _save_cache(destination_key, ROOT_FILES_CACHE_KEY, cache)
+
+    return stats, set(root_files)
+
+
 def run_drive_backup(
     apple_id: str,
     folders: list[str],
@@ -972,15 +1098,33 @@ def run_drive_backup(
     sync_policy: str = SyncPolicy.DELETE,
     archive_base: Path | None = None,
 ) -> dict:
-    """Run a full iCloud Drive backup for the given folders."""
-    folders = _resolve_drive_folders(apple_id, folders)
+    """Run a full iCloud Drive backup for the given folders.
+
+    Files stored directly in the Drive root are synced as well when
+    ``__ALL__`` is selected or when they are selected by name.
+    """
+    selection = list(folders)
+    folders = _resolve_drive_folders(apple_id, selection)
 
     dest_path = settings.backup_path / destination / "drive"
     dest_path.mkdir(parents=True, exist_ok=True)
 
     total = {"downloaded": 0, "deleted": 0, "archived": 0, "skipped": 0, "errors": 0}
+
+    root_stats, root_file_names = sync_drive_root_files(
+        apple_id, selection, dest_path, destination, excludes, dry_run, config_id,
+        sync_policy=sync_policy,
+        archive_base=archive_base,
+    )
+    for k in total:
+        total[k] += root_stats.get(k, 0)
+
     for folder in folders:
         _check_cancel(config_id)
+
+        # Root-level files are handled by sync_drive_root_files above.
+        if folder in root_file_names:
+            continue
 
         # Skip folders that are entirely excluded
         if _is_folder_fully_excluded(folder, excludes):

@@ -82,6 +82,8 @@
   "backup.drive_open_failed": "Échec du téléchargement via node.open() pour '%s' (docwsid=%s, drivewsid=%s, zone=%s, download_zone=%s, shareID=%s) : %s",
   "backup.drive_shared_file_detected": "Fichier de dossier partagé détecté. Clés des données du nœud : %s",
   "backup.drive_sync_folder": "Synchronisation du dossier Drive : %s → %s",
+  "backup.drive_sync_root_files": "Synchronisation de %d fichier(s) à la racine d'iCloud Drive → %s",
+  "backup.root_file_stale_dir_removed": "Dossier vide '%s' laissé par une version précédente supprimé afin de pouvoir sauvegarder le fichier du même nom.",
   "backup.drive_try_drivewsid": "Tentative de repli avec drivewsid=%s (zone=%s)",
   "backup.drive_try_owner_zone": "Tentative de téléchargement avec la zone du propriétaire '%s' pour '%s' (docwsid=%s)",
   "backup.drive_try_owner_record": "Tentative de téléchargement via le chemin du propriétaire '%s' pour '%s' (docwsid=%s)",
