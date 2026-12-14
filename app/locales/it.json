@@ -82,6 +82,8 @@
   "backup.drive_open_failed": "Download tramite node.open() non riuscito per '%s' (docwsid=%s, drivewsid=%s, zone=%s, download_zone=%s, shareID=%s): %s",
   "backup.drive_shared_file_detected": "Rilevato file in una cartella condivisa. Chiavi dei dati del nodo: %s",
   "backup.drive_sync_folder": "Sincronizzazione della cartella di Drive: %s → %s",
+  "backup.drive_sync_root_files": "Sincronizzazione di %d file dalla radice di iCloud Drive → %s",
+  "backup.root_file_stale_dir_removed": "Rimossa la cartella vuota '%s' lasciata da una versione precedente per poter salvare il file con lo stesso nome.",
   "backup.drive_try_drivewsid": "Tentativo di fallback con drivewsid=%s (zone=%s)",
   "backup.drive_try_owner_zone": "Tentativo di download con la owner zone '%s' per '%s' (docwsid=%s)",
   "backup.drive_try_owner_record": "Tentativo di download tramite il percorso owner '%s' per '%s' (docwsid=%s)",

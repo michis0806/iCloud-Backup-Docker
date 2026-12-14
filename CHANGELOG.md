@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **iCloud Drive root files:** Files stored directly in the root of iCloud
+  Drive are now backed up. "Back up all folders" previously skipped them
+  silently, and selecting one individually made the whole Drive step fail
+  ("Drive: unavailable"). They are written next to the synced folders and
+  follow the same skip, exclusion and sync-policy rules. An empty directory
+  with the file's name left behind by the old behaviour is removed
+  automatically.
+
 ## [0.15.10] - 2026-12-14
 
 ### Changed

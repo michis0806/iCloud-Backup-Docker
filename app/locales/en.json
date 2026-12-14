@@ -82,6 +82,8 @@
   "backup.drive_open_failed": "Download via node.open() failed for '%s' (docwsid=%s, drivewsid=%s, zone=%s, download_zone=%s, shareID=%s): %s",
   "backup.drive_shared_file_detected": "Shared folder file detected. Node data keys: %s",
   "backup.drive_sync_folder": "Syncing Drive folder: %s → %s",
+  "backup.drive_sync_root_files": "Syncing %d file(s) from the iCloud Drive root → %s",
+  "backup.root_file_stale_dir_removed": "Removed empty directory '%s' left by an earlier version so the file with the same name can be backed up.",
   "backup.drive_try_drivewsid": "Trying fallback with drivewsid=%s (zone=%s)",
   "backup.drive_try_owner_zone": "Trying download with owner zone '%s' for '%s' (docwsid=%s)",
   "backup.drive_try_owner_record": "Trying download via owner path '%s' for '%s' (docwsid=%s)",
