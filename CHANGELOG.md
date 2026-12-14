@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.10] - 2026-12-14
+
+### Changed
+- Updated pyicloud to **2026.12.1**. [Changes in pyicloud](https://github.com/timlaing/pyicloud/releases/tag/2026.12.1)
+
 ## [0.15.9] - 2026-12-13
 
 ### Fixed
